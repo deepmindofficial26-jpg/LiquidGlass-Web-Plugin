@@ -42,6 +42,18 @@
     rim: 1.5,           // tebal garis kilau (px)                0.4-6
     glow: 0.5,          // pendar tepi + kaustik                 0-1.5
     chrome: 0.4,        // pantulan lingkungan ala logam di tepi 0-1.5
+    /* warna ketebalan: "manual" = warna tetap (tint/shadowColor), "auto" = per piksel mengikuti latar */
+    tintMode: "manual", shadowColorMode: "manual",
+    adaptRadius: 14,    // seberapa luas latar yang dirata-rata untuk warna auto (px)   2-40
+    aberration: 2,      // aberasi kromatik lensa: geser merah/biru ke arah tepi (px)   0-12
+    /* tarikan elastis */
+    elastic: false,
+    elasticSettle: 0.9, // detik sampai diam; makin besar makin lama memantul            0.2-6
+    elasticBounce: 2,   // frekuensi pantulan (Hz); pegas dengan momentum lepasan jari   1-6
+    elasticSquash: 0.45,// menipis di sisi tegak lurus saat ditarik (volume terjaga)    0-0.8
+    touchGlow: 0.8,     // kilau putih yang mengikuti jari saat disentuh/ditarik         0-1
+    elasticMax: 60,     // batas tarikan (px)
+    elasticOffCenter: 0.35, // pengaruh posisi pegang yang tidak di tengah              0-1
     /* kedalaman 3D */
     thickness: 18,      // tebal kaca (px): bayangan, bayangan bevel, serapan   0-80
     shadow: 0.5,        // kekuatan bayangan luar                0-1.5
@@ -153,6 +165,7 @@
     const L = [Lx * ce, Ly * ce, se], Fl = (() => { const v = [-Lx * ce, -Ly * ce, 0.5], n = Math.hypot(...v); return v.map(q => q / n); })();
     const n = Math.max(c.ior, 1.0001), R0 = ((n - 1) / (n + 1)) ** 2, tk = clamp(c.thickness / bezel, 0.4, 2), tn = c.thickness / 24;
     const tint = hex(c.tint), sh = hex(c.shadowColor), o = {};
+    const autoT = c.tintMode === "auto", autoS = c.shadowColorMode === "auto", mask = autoT || autoS ? new Uint8ClampedArray(cw * ch * 4) : null;
     for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) {
       const x = (px + 0.5) / scale - hw, y = (py + 0.5) / scale - hh, k = (py * cw + px) * 4;
       shapeAt(shape, x, y, hw, hh, r, o);
@@ -179,8 +192,13 @@
       const aLit = Math.max(0, dl) * 0.22 * c.glow, aRefL = Fc * c.chrome * env * 1.1;
       const aShade = Math.max(0, -dl) * (0.05 + 0.14 * Math.min(1, tn)), aRefD = Fc * c.chrome * (1 - env) * 0.2;
       const aL = 1 - (1 - Math.min(1, aSpec)) * (1 - aGlow) * (1 - aCaus) * (1 - aLit) * (1 - Math.min(1, aRefL));
-      const aD = 1 - (1 - Math.min(1, aShade)) * (1 - Math.min(1, aRefD));
-      const aT = Math.min(1, c.tintOpacity + aAbs);
+      let aD = 1 - (1 - Math.min(1, aShade)) * (1 - Math.min(1, aRefD));
+      let aT = Math.min(1, c.tintOpacity + aAbs);
+      if (mask) {                                            // bagian auto diwarnai di dalam filter, bukan di lapisan ini
+        if (autoT) { mask[k] = aT * cov * 255; aT = 0; }
+        if (autoS) { mask[k + 1] = Math.min(1, aD + 0.3 * Math.min(1, tn) * (1 - hn)) * cov * 255; aD = 0; }
+        mask[k + 3] = 255;
+      }
       /* komposit: tint -> gelap -> terang (alpha lurus) */
       const a1 = aD + aT * (1 - aD), c1 = a1 > 0 ? aT * (1 - aD) / a1 : 0, a2 = aL + a1 * (1 - aL);
       for (let i = 0; i < 3; i++) {
@@ -188,6 +206,15 @@
         data[k + i] = a2 > 0 ? (255 * aL + col1 * a1 * (1 - aL)) / a2 : 0;
       }
       data[k + 3] = a2 * cov * 255;
+    }
+    return { data, mask, cw, ch };
+  }
+  /* aberasi lateral: medan radial yang tumbuh kuadratis dari pusat (lensa nyata) */
+  function computeCA(w, h, scale) {
+    const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale)), data = new Uint8ClampedArray(cw * ch * 4);
+    for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) {
+      const x = (px + 0.5) / cw * 2 - 1, y = (py + 0.5) / ch * 2 - 1, q = Math.min(1, x * x + y * y), k = (py * cw + px) * 4;
+      data[k] = 127.5 + 127.5 * x * q; data[k + 1] = 127.5 + 127.5 * y * q; data[k + 2] = 128; data[k + 3] = 255;
     }
     return { data, cw, ch };
   }
@@ -208,25 +235,44 @@
     const cv = document.createElement("canvas"); cv.width = m.cw; cv.height = m.ch;
     const g = cv.getContext("2d"), im = g.createImageData(m.cw, m.ch); im.data.set(m.data); g.putImageData(im, 0, 0); return cv.toDataURL("image/png");
   }
-  function buildFilter(id, w, h, mapURL, S, c) {
+  function buildFilter(id, w, h, mapURL, S, c, caURL, maskURL) {
     const f = svgEl("filter", { id, filterUnits: "userSpaceOnUse", x: 0, y: 0, width: w, height: h, "color-interpolation-filters": "sRGB" });
     f.appendChild(svgEl("feGaussianBlur", { in: "SourceGraphic", stdDeviation: c.blur, edgeMode: "duplicate", result: "b0" }));
     // latar yang diterima filter berhenti di tepi kotak; blur memudarkan alpha tepi -> kunci alpha = 1 (cegah garis putih di rim)
     f.appendChild(svgEl("feColorMatrix", { in: "b0", type: "matrix", values: "1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1", result: "bl" }));
     f.appendChild(svgEl("feImage", { href: mapURL, x: 0, y: 0, width: w, height: h, preserveAspectRatio: "none", result: "map" }));
-    const sc = S * 2, dp = c.dispersion, disp = (m, res) => svgEl("feDisplacementMap", { in: "bl", in2: "map", scale: sc * m, "data-s": sc * m, xChannelSelector: "R", yChannelSelector: "G", result: res });
-    if (dp > 0) {                                           // [4] dispersi: tiap kanal warna dibelokkan sedikit berbeda
-      [["R", 1 + dp, "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"], ["G", 1, "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0"], ["B", 1 - dp, "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"]].forEach(([ch, m, mat]) => {
-        f.appendChild(disp(m, "d" + ch));
-        f.appendChild(svgEl("feColorMatrix", { in: "d" + ch, type: "matrix", values: mat, result: "c" + ch }));
+    const sc = S * 2, dp = c.dispersion, ab = c.aberration;
+    const disp = (src, map, scale, res) => svgEl("feDisplacementMap", { in: src, in2: map, scale, "data-s": scale, xChannelSelector: "R", yChannelSelector: "G", result: res });
+    if (ab > 0) f.appendChild(svgEl("feImage", { href: caURL, x: 0, y: 0, width: w, height: h, preserveAspectRatio: "none", result: "ca" }));
+    if (dp > 0 || ab > 0) {                                  // [4] biru dibiaskan lebih kuat daripada merah (seperti kaca asli)
+      [["R", -1, "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"], ["G", 0, "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0"], ["B", 1, "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"]].forEach(([ch, m, mat]) => {
+        f.appendChild(disp("bl", "map", sc * (1 + m * dp), "d" + ch));
+        let src = "d" + ch;
+        if (ab > 0 && m) { f.appendChild(disp(src, "ca", m * ab * 2, "a" + ch)); src = "a" + ch; }
+        f.appendChild(svgEl("feColorMatrix", { in: src, type: "matrix", values: mat, result: "c" + ch }));
       });
       f.appendChild(svgEl("feBlend", { in: "cR", in2: "cG", mode: "screen", result: "rg" }));
       f.appendChild(svgEl("feBlend", { in: "rg", in2: "cB", mode: "screen", result: "disp" }));
-    } else f.appendChild(disp(1, "disp"));
+    } else f.appendChild(disp("bl", "map", sc, "disp"));
     f.appendChild(svgEl("feColorMatrix", { in: "disp", type: "saturate", values: c.saturate, result: "sat" }));
     const ct = svgEl("feComponentTransfer", { in: "sat" });
     ["R", "G", "B"].forEach(ch => ct.appendChild(svgEl("feFunc" + ch, { type: "linear", slope: c.brightness })));
-    f.appendChild(ct); return f;
+    f.appendChild(ct);
+    if (maskURL) {                                           // [5b] tint & bayangan ketebalan dari piksel latar itu sendiri
+      ct.setAttribute("result", "base");
+      const add = (n, a) => f.appendChild(svgEl(n, a));
+      const lin = (inp, slope, intercept, res) => { const t = svgEl("feComponentTransfer", { in: inp, result: res }); ["R", "G", "B"].forEach(k => t.appendChild(svgEl("feFunc" + k, { type: "linear", slope, intercept }))); f.appendChild(t); };
+      add("feGaussianBlur", { in: "base", stdDeviation: c.adaptRadius, edgeMode: "duplicate", result: "soft" });
+      add("feColorMatrix", { in: "soft", type: "saturate", values: 1.8, result: "amb" });
+      lin("amb", 0.65, 0.35, "tc"); lin("amb", 0.28, 0, "sc");
+      add("feImage", { href: maskURL, x: 0, y: 0, width: w, height: h, preserveAspectRatio: "none", result: "mk" });
+      add("feColorMatrix", { in: "mk", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0", result: "mt" });
+      add("feColorMatrix", { in: "mk", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 1 0 0 0", result: "ms" });
+      add("feComposite", { in: "tc", in2: "mt", operator: "in", result: "tl" });
+      add("feComposite", { in: "sc", in2: "ms", operator: "in", result: "sl" });
+      const mg = svgEl("feMerge", {}); ["base", "tl", "sl"].forEach(i => mg.appendChild(svgEl("feMergeNode", { in: i }))); f.appendChild(mg);
+    }
+    return f;
   }
   const px = v => typeof v === "number" ? v + "px" : v;
 
@@ -242,7 +288,7 @@
     let cfg = resolve(), tpl = templates[cfg.template] || templates.custom;
     const el = cfg.element ? (typeof cfg.element === "string" ? document.querySelector(cfg.element) : cfg.element) : document.createElement("div");
     const id = "lg-" + (++uid), shape = () => tpl.shape || "rect";
-    let filter = null, dispKey = "", lightKey = "", raf = 0, ro = null, destroyed = false, ramped = false, overlay = "", pressed = false, hot = null;
+    let filter = null, dispKey = "", lightKey = "", raf = 0, ro = null, maskURL = null, destroyed = false, ramped = false, overlay = "", pressed = false, hot = null;
     if (cfg.className) el.className += (el.className ? " " : "") + cfg.className;
     el.classList.add("liquid-glass");
 
@@ -271,10 +317,7 @@
       S.boxSizing = "border-box"; S.boxShadow = sd.join(",") || "none"; S.borderRadius = shape() === "ellipse" ? "50%" : r + "px";
       S.overflow = cfg.clip ? "hidden" : ""; S.backgroundRepeat = "no-repeat"; S.backgroundSize = "100% 100%";
     }
-    function paintBg() {                                   // kilau sentuh (jika ditekan) di atas lapisan cahaya
-      const m = Math.max(40, Math.min(el.offsetWidth, el.offsetHeight) * 0.9);
-      el.style.backgroundImage = (pressed && hot ? `radial-gradient(circle at ${hot.x}px ${hot.y}px, rgba(255,255,255,0.32) 0, rgba(255,255,255,0) ${m}px),` : "") + overlay;
-    }
+    function paintBg() { el.style.backgroundImage = overlay; }
     function materialize() {                               // lensing muncul bertahap (bukan fade-in)
       ramped = true; const t0 = performance.now(), T = cfg.materialize;
       const tick = now => {
@@ -291,22 +334,26 @@
       const r = radiusFor(w, h), sc = dprScale(w, h), c = Object.assign({}, cfg, { bezel: clamp(cfg.bezel, 1, Math.min(w, h) / 2) });
       style(w, h, r);
       const dk = [w, h, r, shape(), c.bezel, c.ior, c.surface, c.refraction, c.slope, c.magnify, sc].join("|");
-      const lk = [dk, c.thickness, c.absorb, c.tint, c.tintOpacity, c.specular, c.rim, c.glow, c.chrome, c.shadowColor, c.lightAngle.toFixed(0)].join("|");
+      const lk = [dk, c.thickness, c.absorb, c.tint, c.tintOpacity, c.specular, c.rim, c.glow, c.chrome, c.shadowColor, c.lightAngle.toFixed(0), c.tintMode, c.shadowColorMode].join("|");
+      if (!supported) c.tintMode = c.shadowColorMode = "manual";
+      if (lk !== lightKey) {
+        const lm = computeLight(w, h, r, shape(), c, sc);
+        overlay = `url("${toURL(lm)}")`; maskURL = lm.mask ? toURL({ data: lm.mask, cw: lm.cw, ch: lm.ch }) : null; lightKey = lk; paintBg();
+      }
       let mapURL = null, S = 1;
       if (supported) {
         if (dk !== dispKey || !filter) { const m = computeDisp(w, h, r, shape(), c, sc); mapURL = toURL(m); S = m.S; dispKey = dk; }
         else mapURL = filter._map, S = filter._S;
-        const key = dk + "|" + c.blur + "|" + c.dispersion + "|" + c.saturate + "|" + c.brightness;
+        const key = [dk, c.blur, c.dispersion, c.saturate, c.brightness, c.aberration, c.adaptRadius, maskURL ? lk : ""].join("|");
         if (!filter || filter._key !== key) {
           if (filter) filter.remove();
-          filter = buildFilter(id, w, h, mapURL, S, c); filter._map = mapURL; filter._S = S; filter._key = key; defsRoot().appendChild(filter);
+          filter = buildFilter(id, w, h, mapURL, S, c, c.aberration > 0 ? toURL(computeCA(w, h, sc)) : null, maskURL); filter._map = mapURL; filter._S = S; filter._key = key; defsRoot().appendChild(filter);
         }
         el.style.webkitBackdropFilter = el.style.backdropFilter = `url(#${id})`;
         if (c.materialize > 0 && !ramped) materialize();
       } else {
         el.style.webkitBackdropFilter = el.style.backdropFilter = `blur(${Math.max(c.blur, c.fallbackBlur)}px) saturate(${c.saturate}) brightness(${c.brightness})`;
       }
-      if (lk !== lightKey) { overlay = `url("${toURL(computeLight(w, h, r, shape(), c, sc))}")`; lightKey = lk; paintBg(); }
     }
     const schedule = () => { if (!raf && !destroyed) raf = requestAnimationFrame(render); };
 
@@ -323,17 +370,108 @@
       else if (cfg.interactive) document.addEventListener("pointermove", onMove, { passive: true });
     }
 
-    /* respons sentuh ala Apple: membesar dengan pantulan pegas + kilau di titik sentuh */
-    const amt = () => cfg.press === true ? 0.06 : (+cfg.press || 0);
-    const local = e => { const b = el.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
-    function down(e) { pressed = true; hot = local(e); el.style.transition = "transform .5s cubic-bezier(.34,1.56,.64,1)"; el.style.transform = `scale(${1 + amt()})`; paintBg(); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up); el.addEventListener("pointermove", drag); }
-    function drag(e) { if (pressed) { hot = local(e); paintBg(); } }
-    function up() { pressed = false; el.style.transform = ""; paintBg(); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); el.removeEventListener("pointermove", drag); }
-    function bindPress() { el.removeEventListener("pointerdown", down); if (amt() > 0) el.addEventListener("pointerdown", down); }
+    /* sentuhan terpadu ala Apple: kilau putih mengikuti jari + tekan (pegas) + tarikan elastis (pegas 2D, membawa momentum lepasan).
+       Satu loop rAF, hanya transform/opacity -> ringan, tanpa render ulang peta kaca. */
+    const amt = () => cfg.press === true ? 0.06 : (+cfg.press || (cfg.elastic ? 0.04 : 0));
+    const local = e => { const b = el.getBoundingClientRect(); return { x: (e.clientX - b.left) / (b.width || 1) * el.offsetWidth, y: (e.clientY - b.top) / (b.height || 1) * el.offsetHeight }; };
+    let ex = 0, ey = 0, evx = 0, evy = 0, ps = 1, pv = 0, tsc = 1, grab = null, held = false, pid = null, running = false, aT = 0, mvT = 0;
+    let fx = null, gl = null, gx = 0, gy = 0, tx = 0, ty = 0, gR = 60;
+    function ensureFx() {
+      if (!fx) {
+        fx = document.createElement("div"); fx.className = "lg-fx"; fx.setAttribute("aria-hidden", "true");
+        fx.style.cssText = "position:absolute;left:0;top:0;right:0;bottom:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:-1";
+        gl = document.createElement("div");
+        gl.style.cssText = "position:absolute;left:0;top:0;border-radius:50%;opacity:0;pointer-events:none;will-change:transform,opacity;background:radial-gradient(circle closest-side,rgba(255,255,255,.62),rgba(255,255,255,.28) 42%,rgba(255,255,255,0))";
+        fx.appendChild(gl);
+      }
+      if (fx.parentNode !== el) el.insertBefore(fx, el.firstChild);
+      if (getComputedStyle(el).position === "static") el.style.position = "relative";
+    }
+    function paintT() {                                    // transformasi akhir = tarikan (stretch + squash) x skala tekan
+      let M = null;
+      if (grab && grab.u && (ex || ey)) {
+        const ux = grab.u[0], uy = grab.u[1], H = Math.abs(ux) * grab.hw + Math.abs(uy) * grab.hh, L = Math.max(H, grab.x * ux + grab.y * uy + H);
+        let x = ex, y = ey; const along = x * ux + y * uy;
+        if (along < -0.6 * L) { const k = -0.6 * L / along; x *= k; y *= k; }            // jangan sampai terbalik
+        const a = 1 + x * ux / L, b = y * ux / L, c = x * uy / L, d = 1 + y * uy / L, e = x * H / L, f = y * H / L;   // sisi seberang tertambat
+        const sf = Math.max(0.4, 1 + (x * ux + y * uy) / L), q = Math.pow(sf, -cfg.elasticSquash) - 1;               // meregang -> menipis di sisi tegak lurus
+        const q11 = 1 + q * uy * uy, q12 = -q * ux * uy, q22 = 1 + q * ux * ux;
+        M = [q11 * a + q12 * b, q12 * a + q22 * b, q11 * c + q12 * d, q12 * c + q22 * d, q11 * e + q12 * f, q12 * e + q22 * f];
+      }
+      if (M) { for (let i = 0; i < 6; i++) M[i] *= ps; el.style.transform = "matrix(" + M.join(",") + ")"; }
+      else el.style.transform = Math.abs(ps - 1) < 5e-4 ? "" : "scale(" + ps + ")";
+    }
+    function kick() { if (!running) { running = true; aT = performance.now(); requestAnimationFrame(anim); } }
+    function anim(now) {
+      if (destroyed) { running = false; return; }
+      const dt = Math.min(0.034, Math.max(0.001, (now - aT) / 1000)); aT = now;
+      const n = Math.ceil(dt / 0.006), h = dt / n, al = 4.6 / Math.max(0.1, cfg.elasticSettle), wd = 2 * Math.PI * cfg.elasticBounce, K = wd * wd + al * al, C = 2 * al;
+      for (let i = 0; i < n; i++) {
+        if (!held) { evx += (-K * ex - C * evx) * h; evy += (-K * ey - C * evy) * h; ex += evx * h; ey += evy * h; }   // pegas teredam 2D
+        pv += (-380 * (ps - tsc) - 21 * pv) * h; ps += pv * h;                                                          // pegas skala tekan (sedikit overshoot)
+      }
+      const gk = 1 - Math.exp(-dt / 0.045); gx += (tx - gx) * gk; gy += (ty - gy) * gk;                                  // kilau mengikuti jari dengan sedikit tertinggal
+      if (gl) gl.style.transform = "translate3d(" + (gx - gR) + "px," + (gy - gR) + "px,0)";
+      paintT();
+      if (!held && Math.hypot(ex, ey) < 0.04 && Math.hypot(evx, evy) < 0.5 && Math.abs(ps - tsc) < 4e-4 && Math.abs(pv) < 0.02 && Math.hypot(tx - gx, ty - gy) < 0.5) {
+        ex = ey = evx = evy = 0; ps = tsc; paintT(); running = false; return;
+      }
+      requestAnimationFrame(anim);
+    }
+    function pDown(e) {
+      if (e.button > 0 || held) return;
+      held = true; pid = e.pointerId; tsc = 1 + amt(); mvT = 0; evx = evy = 0;
+      const p = local(e);
+      if (cfg.touchGlow > 0) {
+        ensureFx(); gR = clamp(Math.min(el.offsetWidth, el.offsetHeight) * 0.9, 36, 150);
+        gl.style.width = gl.style.height = gR * 2 + "px"; gx = tx = p.x; gy = ty = p.y;
+        gl.style.transform = "translate3d(" + (gx - gR) + "px," + (gy - gR) + "px,0)";
+        gl.style.transition = "opacity .1s ease-out"; gl.style.opacity = clamp(cfg.touchGlow, 0, 1);
+      }
+      if (cfg.elastic) {
+        const hw = el.offsetWidth / 2, hh = el.offsetHeight / 2, x = clamp(p.x - hw, -hw, hw), y = clamp(p.y - hh, -hh, hh);
+        // Sumbu deformasi ditentukan oleh arah gerakan jari, bukan posisi sentuhan awal.
+        grab = { x, y, hw, hh, u: null, px0: e.clientX - ex, py0: e.clientY - ey };
+      }
+      window.addEventListener("pointermove", pMove); window.addEventListener("pointerup", pUp); window.addEventListener("pointercancel", pUp);
+      kick();
+    }
+    function pMove(e) {
+      if (e.pointerId !== pid) return;
+      const p = local(e); tx = p.x; ty = p.y;
+      if (!(cfg.elastic && grab)) return;
+      let dx = e.clientX - grab.px0, dy = e.clientY - grab.py0;
+      const k = cfg.elasticOffCenter, ox = grab.x / grab.hw, oy = grab.y / grab.hh, ax = Math.abs(dx), ay = Math.abs(dy);
+      if (ay >= ax) dx += ox * k * ay; else dy += oy * k * ax;                           // posisi pegang meleset dari tengah -> komponen menyamping
+      const len = Math.hypot(dx, dy), max = cfg.elasticMax;
+      if (len > 0) { const f = max * Math.tanh(len / max) / len; dx *= f; dy *= f; }     // makin jauh makin berat
+      // Perbarui sumbu pada setiap gerakan agar tarikan dapat berbelok bebas mengikuti jari.
+      // Gunakan arah perpindahan mentah (sebelum pembatasan elastis) agar orientasi tetap akurat.
+      const directionLen = Math.hypot(e.clientX - grab.px0, e.clientY - grab.py0);
+      if (directionLen > 3) grab.u = [(e.clientX - grab.px0) / directionLen, (e.clientY - grab.py0) / directionLen];
+      const now = performance.now(), dt = Math.max(0.004, (now - (mvT || now - 16)) / 1000);
+      evx = 0.5 * evx + 0.5 * (dx - ex) / dt; evy = 0.5 * evy + 0.5 * (dy - ey) / dt; mvT = now;
+      ex = dx; ey = dy;
+    }
+    function pUp(e) {
+      if (e && e.pointerId !== pid) return;
+      held = false; pid = null; tsc = 1;
+      if (performance.now() - mvT > 90) evx = evy = 0;                                    // berhenti dulu sebelum lepas: tanpa momentum
+      else { const v = Math.hypot(evx, evy), m = 1800; if (v > m) { evx *= m / v; evy *= m / v; } evx *= 0.7; evy *= 0.7; }
+      if (gl) { gl.style.transition = "opacity .55s ease-out"; gl.style.opacity = 0; }
+      window.removeEventListener("pointermove", pMove); window.removeEventListener("pointerup", pUp); window.removeEventListener("pointercancel", pUp);
+      kick();
+    }
+    function bindPointer() {
+      el.removeEventListener("pointerdown", pDown);
+      if (cfg.elastic || amt() > 0 || cfg.touchGlow > 0) el.addEventListener("pointerdown", pDown);
+      if (!cfg.elastic) grab = null;
+      el.style.touchAction = cfg.elastic ? "none" : ""; el.style.userSelect = el.style.webkitUserSelect = cfg.elastic ? "none" : "";
+    }
     const onScheme = () => { cfg = resolve(); dispKey = lightKey = ""; schedule(); };
     if (mq && mq.addEventListener) mq.addEventListener("change", onScheme);
 
-    sizeStyles(); bindInteractive(); bindPress();
+    sizeStyles(); bindInteractive(); bindPointer();
     if (cfg.content != null) { if (typeof cfg.content === "string") el.innerHTML = cfg.content; else el.appendChild(cfg.content); }
     if (!cfg.element) { const p = typeof cfg.parent === "string" ? document.querySelector(cfg.parent) : cfg.parent; if (p) p.appendChild(el); }
     if (window.ResizeObserver) { ro = new ResizeObserver(schedule); ro.observe(el); }
@@ -347,14 +485,14 @@
         Object.assign(userSet, patch); cfg = resolve();
         if ("template" in patch) tpl = templates[cfg.template] || templates.custom;
         if ("width" in patch || "height" in patch || "template" in patch) sizeStyles();
-        bindInteractive(); bindPress(); dispKey = lightKey = ""; schedule(); return this;
+        bindInteractive(); bindPointer(); dispKey = lightKey = ""; schedule(); return this;
       },
       resize(w, h) { return this.set({ width: w, height: h }); },
       refresh() { dispKey = lightKey = ""; schedule(); return this; },
       destroy() {
         destroyed = true; cancelAnimationFrame(raf); if (ro) ro.disconnect(); window.removeEventListener("resize", schedule);
         document.removeEventListener("pointermove", onMove); window.removeEventListener("deviceorientation", onTilt);
-        el.removeEventListener("pointerdown", down); if (mq && mq.removeEventListener) mq.removeEventListener("change", onScheme);
+        el.removeEventListener("pointerdown", pDown); window.removeEventListener("pointermove", pMove); window.removeEventListener("pointerup", pUp); window.removeEventListener("pointercancel", pUp); if (fx) fx.remove(); el.style.touchAction = el.style.userSelect = ""; if (mq && mq.removeEventListener) mq.removeEventListener("change", onScheme);
         if (filter) filter.remove();
         ["backdropFilter", "webkitBackdropFilter", "backgroundImage", "boxShadow", "transform", "transition"].forEach(k => el.style[k] = ""); el.classList.remove("liquid-glass");
         if (!cfg.element && el.parentNode) el.parentNode.removeChild(el);

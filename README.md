@@ -448,7 +448,8 @@ Mode `interactive`:
 |---|---:|---|---|
 | `variant` | `"regular"` | `"regular"` / `"clear"` | Preset gaya kaca. |
 | `appearance` | `"light"` | `"light"` / `"dark"` / `"auto"` | Preset tampilan terang, gelap, atau mengikuti sistem. |
-| `press` | `false` | `false`, `true`, angka | Aktifkan respons tekan. `true` berarti skala bertambah sekitar 6%; angka menentukan besar skala. |
+| `press` | `false` | `false`, `true`, angka | Aktifkan respons tekan dengan pegas. `true` berarti skala bertambah sekitar 6%; angka menentukan besar skala. |
+| `touchGlow` | `0.8` | `0–1` | Kilau putih lembut yang muncul di titik sentuh dan mengikuti jari (sedikit tertinggal) saat disentuh atau ditarik, lalu memudar saat dilepas. Berjalan di lapisan terpisah (hanya `transform`/`opacity`), jadi ringan. `0` = mati. |
 | `materialize` | `0` | Milidetik | Durasi kemunculan efek lensing secara bertahap. |
 | `fallbackBlur` | `10` | `0–30` | Nilai blur saat refraksi penuh tidak didukung. |
 | `clip` | `true` | Boolean | Potong isi elemen mengikuti sudut kaca. |
@@ -463,6 +464,25 @@ Mode `interactive`:
 | `element` | `null` | Selector / `Element` | Elemen yang sudah ada untuk diberi efek. |
 
 Jika `content` berupa string, pustaka memasukkannya sebagai HTML melalui `innerHTML`. Jangan gunakan string dari sumber yang tidak tepercaya. Jika konten berasal dari input pengguna, buat `Node` secara aman atau atur `textContent` setelah instance dibuat.
+
+## Warna otomatis, aberasi, dan tarikan elastis
+
+| Opsi | Bawaan | Rentang | Arti |
+|---|---|---|---|
+| `tintMode` | `"manual"` | `auto`, `manual` | `auto`: tint ketebalan diambil per piksel dari latar. `manual`: memakai `tint`. |
+| `shadowColorMode` | `"manual"` | `auto`, `manual` | Sama, untuk bayangan ketebalan di dalam kaca. Bayangan luar tetap memakai `shadowColor`. |
+| `adaptRadius` | `14` | `2–40` | Luas area latar yang dirata-rata untuk warna `auto`. |
+| `aberration` | `2` | `0–12` | Aberasi kromatik lensa dalam px, makin kuat ke arah tepi. |
+| `elastic` | `false` | boolean | Aktifkan tarikan elastis ala Apple: kaca meregang searah tarikan (sisi seberang tertambat), menipis di sisi tegak lurus, lalu memantul balik dengan pegas yang membawa momentum lepasan jari. Bukan morphing. Sudah termasuk respons tekan kecil (4%). |
+| `elasticSquash` | `0.45` | `0–0.8` | Seberapa tipis kaca di sisi tegak lurus saat diregangkan (menjaga kesan volume). `0` = peregangan murni. |
+| `elasticSettle` | `0.9` | `0.2–6` | Detik sampai diam. Makin besar, makin lama memantul. |
+| `elasticBounce` | `2` | `1–6` | Jumlah pantulan per detik. |
+| `elasticMax` | `60` | px | Batas jauh tarikan. |
+| `elasticOffCenter` | `0.35` | `0–1` | Pengaruh posisi pegang yang meleset dari tengah pada arah menyamping. |
+
+- Tepi atau ujung yang dipegang ditarik, sisi seberangnya tertambat. Pegangan di tengah mengikuti arah tarikan.
+- Saat dilepas, pantulan pertama mengarah berlawanan dengan tarikan (contoh: ditarik ke bawah-kiri, memantul ke atas-kanan).
+- Warna `auto`, aberasi, dan refraksi hanya jalan di Chromium. Di Safari/Firefox warna memakai nilai manual.
 
 ## Preset tampilan
 
