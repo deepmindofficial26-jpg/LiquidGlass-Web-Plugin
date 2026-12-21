@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Demo Liquid Glass Kit</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;max-width:100%;overflow-x:hidden}
+  body{position:relative;font:15px/1.4 system-ui,sans-serif;color:#fff;min-height:170vh;-webkit-text-size-adjust:100%;
+    background:radial-gradient(circle at 20% 15%,#ff7a59,transparent 40%),radial-gradient(circle at 80% 30%,#3b82f6,transparent 45%),radial-gradient(circle at 40% 85%,#a855f7,transparent 50%),#0b1020}
+  .bg{position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.14) 0 2px,transparent 2px 48px),repeating-linear-gradient(0deg,rgba(0,0,0,.2) 0 2px,transparent 2px 48px)}
+  .word{position:absolute;left:0;right:0;top:230px;text-align:center;font-weight:800;font-size:min(22vw,150px);letter-spacing:-2px;opacity:.55;white-space:nowrap;overflow:hidden}
+  h1{position:relative;margin:0;padding:24px 16px 0;font-size:26px}
+  .stage{position:relative;display:flex;flex-wrap:wrap;gap:22px;justify-content:center;align-items:center;padding:24px 16px}
+  .liquid-glass{max-width:100%}              /* kaca tidak boleh lebih lebar dari layar */
+  .nav{display:flex;gap:8px;align-items:center;justify-content:space-around;height:100%;font-weight:600}
+  .center{display:grid;place-items:center;height:100%;font-size:18px;text-align:center;padding:0 8px}
+  .card{padding:18px}.card h3{margin:0 0 6px}.card p{margin:0;opacity:.9}
+  .panel{position:relative;margin:8px auto 40px;width:min(440px,calc(100% - 24px));max-height:62vh;overflow:auto;padding:12px 14px;background:rgba(0,0,0,.45);border-radius:14px;-webkit-overflow-scrolling:touch}
+  .panel h2{margin:0 0 4px;font-size:15px}.panel small{opacity:.7}
+  .panel label{display:block;margin:7px 0;font-size:13px}.panel b{float:right}
+  .panel input[type=range]{width:100%;margin:2px 0 0}
+  .row{display:flex;gap:8px;align-items:center;margin:7px 0;font-size:13px}.row select,.row input{flex:1;min-width:0}
+  .btns{display:flex;gap:8px;margin-top:10px}.btns button{flex:1;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.15);color:#fff;font:inherit}
+</style></head><body>
+<div class="bg"></div><div class="word">LIQUID GLASS</div>
+<h1>Liquid Glass Kit</h1>
+<div class="stage" id="stage"></div>
+<div class="panel" id="panel"><h2>Atur SEMUA kaca sekaligus</h2><small>Semua kaca memakai satu konfigurasi yang sama.</small></div>
+<script src="./liquid-glass.js"></script>
+<script>
+const { createLiquidGlass, presets } = LiquidGlass;
+const stage = document.getElementById("stage"), glasses = [];
+
+/* SATU konfigurasi untuk semua kaca. Isi di sini untuk mengubah awalnya; yang kosong memakai nilai bawaan pustaka. */
+const SHARED = { press: true };
+
+const add = (template, size, html) => glasses.push(createLiquidGlass(template, Object.assign({ parent: stage, content: html }, size, SHARED)));
+add("capsule",  { width: "min(300px,100%)", height: 64 },  '<div class="nav"><span>Beranda</span><span>Cari</span><span>Koleksi</span></div>');
+add("circle",   { width: 96 },                              '<div class="center">▶</div>');
+add("longbox",  { width: "min(340px,100%)", height: 70 }, '<div class="center" style="font-size:15px">Bar panjang</div>');
+add("ellipse",  { width: "min(220px,100%)", height: 130 }, '<div class="center" style="font-size:14px">Elips</div>');
+add("squircle", { width: 150 },                             '<div class="center" style="font-size:14px">Squircle</div>');
+add("card",     { width: "min(300px,100%)", height: 180 }, '<div class="card"><h3>Kartu kaca</h3><p>Slider di bawah mengubah semua kaca.</p></div>');
+
+/* semua konstanta yang ada di pustaka */
+const NUM = [["refraction",0,80,1],["bezel",4,60,1],["slope",.3,3,.05],["ior",1,2.5,.05],["dispersion",0,.4,.01],["magnify",0,.5,.01],
+  ["blur",0,12,.1],["saturate",.5,3,.05],["brightness",.6,1.6,.02],["tintOpacity",0,1,.01],["absorb",0,1,.01],["specular",0,1.5,.05],
+  ["rim",.4,6,.1],["glow",0,1.5,.05],["chrome",0,1.5,.05],["edge",0,2,.05],["thickness",0,80,1],["shadow",0,1.5,.05],["lightAngle",-180,180,1],
+  ["press",0,.2,.01],["fallbackBlur",0,30,1]];
+const SEL = [["surface",["squircle","circle","concave","lip"]],["variant",["regular","clear"]],["appearance",["light","dark"]],["interactive",["off","pointer","tilt"]]];
+const COL = ["tint","shadowColor"];
+
+const P = document.getElementById("panel"), ui = {};
+const apply = patch => glasses.forEach(g => g.set(patch));
+const cur = () => glasses[0].config;
+const numVal = (k, c) => k === "press" ? (c.press === true ? .06 : +c.press || 0) : c[k];
+
+NUM.forEach(([k, a, b, st]) => {
+  const l = document.createElement("label"), v = numVal(k, cur());
+  l.innerHTML = `${k}<b>${v}</b><input type="range" min="${a}" max="${b}" step="${st}" value="${v}">`;
+  const inp = l.querySelector("input"), out = l.querySelector("b");
+  inp.oninput = () => { const n = parseFloat(inp.value); out.textContent = n; apply({ [k]: k === "press" && n === 0 ? false : n }); };
+  ui[k] = () => { const n = numVal(k, cur()); inp.value = n; out.textContent = n; };
+  P.appendChild(l);
+});
+SEL.forEach(([k, opts]) => {
+  const r = document.createElement("div"); r.className = "row";
+  r.innerHTML = `<span style="width:96px">${k}</span><select>${opts.map(o => `<option>${o}</option>`).join("")}</select>`;
+  const sel = r.querySelector("select"), show = () => { const v = cur()[k]; sel.value = v === false ? "off" : v === true ? "pointer" : v; };
+  sel.onchange = () => {
+    const v = sel.value;
+    if (k === "interactive") apply({ interactive: v === "off" ? false : v });
+    else if (k === "variant" || k === "appearance") { apply(Object.assign({ [k]: v }, presets[k][v])); Object.keys(ui).forEach(x => ui[x]()); }  // preset mengisi ulang konstanta terkait
+    else apply({ [k]: v });
+  };
+  ui[k] = show; show(); P.appendChild(r);
+});
+COL.forEach(k => {
+  const r = document.createElement("div"); r.className = "row";
+  r.innerHTML = `<span style="width:96px">${k}</span><input type="color">`;
+  const i = r.querySelector("input"); i.value = cur()[k]; i.oninput = () => apply({ [k]: i.value });
+  ui[k] = () => { i.value = cur()[k]; }; P.appendChild(r);
+});
+{ const r = document.createElement("div"); r.className = "row";
+  r.innerHTML = `<label style="margin:0"><input type="checkbox" checked style="flex:none"> clip (potong isi mengikuti sudut)</label>`;
+  r.querySelector("input").onchange = e => apply({ clip: e.target.checked }); P.appendChild(r); }
+
+const btns = document.createElement("div"); btns.className = "btns";
+btns.innerHTML = '<button id="rs">Reset</button><button id="cp">Salin config</button>';
+P.appendChild(btns);
+btns.querySelector("#rs").onclick = () => location.reload();
+btns.querySelector("#cp").onclick = () => {
+  const c = cur(), o = {}; NUM.forEach(([k]) => o[k] = numVal(k, c)); SEL.forEach(([k]) => o[k] = c[k]); COL.forEach(k => o[k] = c[k]);
+  const t = JSON.stringify(o, null, 2); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => alert("Config disalin"), () => prompt("Salin config:", t));
+};
+</script></body></html>

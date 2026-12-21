@@ -1,0 +1,11 @@
+{
+  "name": "liquid-glass-kit",
+  "version": "1.0.0",
+  "description": "Kaca cair (liquid glass) realistis: refraksi Snell, dispersi, Fresnel, chrome, kedalaman 3D. Tanpa dependensi.",
+  "main": "liquid-glass.js",
+  "browser": "liquid-glass.js",
+  "files": ["liquid-glass.js", "README.md", "demo.html"],
+  "sideEffects": false,
+  "keywords": ["liquid-glass", "glassmorphism", "refraction", "backdrop-filter", "ui"],
+  "license": "MIT"
+}
