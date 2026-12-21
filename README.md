@@ -2,11 +2,11 @@
 
 # Liquid Glass Kit
 
-**Pustaka JavaScript tanpa dependensi untuk membuat efek kaca cair dengan refraksi, pencahayaan, dan kedalaman 3D.**
+**Pustaka JavaScript tanpa dependensi untuk membangun permukaan kaca cair dengan refraksi, pencahayaan, kedalaman 3D, dan interaksi elastis.**
 
 ![Liquid Glass Kit preview](assets/liquid-glass-kit-preview.png)
 
-[Instalasi](#instalasi) · [Mulai cepat](#mulai-cepat) · [API](#referensi-api) · [Konfigurasi](#referensi-konfigurasi) · [Demo](#demo)
+[Instalasi](#instalasi) · [Mulai cepat](#mulai-cepat) · [API](#referensi-api) · [Semua konstanta](#referensi-konfigurasi-lengkap) · [Interaksi elastis](#interaksi-elastis) · [Demo](#demo)
 
 </div>
 
@@ -19,73 +19,82 @@
 - [Persyaratan dan kompatibilitas](#persyaratan-dan-kompatibilitas)
 - [Instalasi](#instalasi)
 - [Mulai cepat](#mulai-cepat)
-- [Cara kerja dasar](#cara-kerja-dasar)
+- [Cara membuat dan menempatkan kaca](#cara-membuat-dan-menempatkan-kaca)
 - [Template bentuk](#template-bentuk)
 - [Referensi API](#referensi-api)
-- [Referensi konfigurasi](#referensi-konfigurasi)
-- [Preset tampilan](#preset-tampilan)
-- [Contoh penggunaan](#contoh-penggunaan)
+- [Referensi konfigurasi lengkap](#referensi-konfigurasi-lengkap)
+  - [Bentuk dan ukuran](#1-bentuk-dan-ukuran)
+  - [Refraksi dan geometri optik](#2-refraksi-dan-geometri-optik)
+  - [Latar](#3-latar)
+  - [Warna, serapan, dan pantulan](#4-warna-serapan-dan-pantulan)
+  - [Warna adaptif dan aberasi](#5-warna-adaptif-dan-aberasi)
+  - [Ketebalan, bayangan, dan cahaya](#6-ketebalan-bayangan-dan-cahaya)
+  - [Interaksi, tekan, dan tarikan elastis](#7-interaksi-tekan-dan-tarikan-elastis)
+  - [Animasi kemunculan dan fallback](#8-animasi-kemunculan-dan-fallback)
+  - [Penempatan dan konten](#9-penempatan-dan-konten)
+- [Preset variant dan appearance](#preset-variant-dan-appearance)
+- [Panduan mengatur tampilan](#panduan-mengatur-tampilan)
+- [Contoh konfigurasi siap pakai](#contoh-konfigurasi-siap-pakai)
 - [Demo](#demo)
-- [Cara kerja efek optik](#cara-kerja-efek-optik)
+- [Cara kerja internal](#cara-kerja-internal)
 - [Performa dan praktik penggunaan](#performa-dan-praktik-penggunaan)
 - [Batasan](#batasan)
 - [Struktur paket](#struktur-paket)
 
 ## Tentang
 
-**Liquid Glass Kit** adalah pustaka JavaScript kecil untuk membuat elemen UI dengan tampilan kaca cair (*liquid glass*). Efeknya tidak hanya mengandalkan blur: pada browser yang mendukung, pustaka membangun peta pergeseran SVG untuk membelokkan konten di belakang elemen kaca.
+**Liquid Glass Kit** adalah pustaka JavaScript kecil untuk memberi elemen DOM tampilan kaca cair (*liquid glass*). Efek refraksi dibuat menggunakan displacement map SVG yang diterapkan melalui `backdrop-filter: url(#...)` pada browser yang mendukungnya. Lapisan visual lain membentuk tint, serapan warna, pantulan, bevel, kilau tepi, glow, kaustik, dan bayangan.
 
-Pustaka juga menggambar lapisan tint, pantulan, kilau tepi, cahaya, dan bayangan agar permukaan terlihat memiliki ketebalan.
+Pustaka juga menyediakan interaksi pointer: cahaya dapat mengikuti pointer atau kemiringan perangkat, elemen dapat memberi respons tekan, kilau sentuh dapat mengikuti jari, dan opsi `elastic` membuat elemen meregang serta memantul kembali.
 
 ### Prinsip penggunaan
 
-- Tidak membutuhkan framework UI.
-- Tidak membutuhkan dependensi eksternal.
-- Dapat digunakan melalui tag `<script>` atau modul JavaScript.
-- Elemen kaca dapat dibuat dari template atau diterapkan ke elemen DOM yang sudah ada.
-- Konfigurasi dapat diubah setelah elemen dibuat.
-- Jika refraksi penuh tidak didukung, pustaka menggunakan efek blur sebagai fallback.
+- Tidak membutuhkan framework UI atau dependensi eksternal.
+- Dapat digunakan sebagai script browser, CommonJS, AMD, atau melalui bundler.
+- Dapat membuat elemen baru atau menerapkan efek ke elemen DOM yang sudah ada.
+- Konfigurasi dapat diberikan saat pembuatan maupun diperbarui melalui `glass.set()`.
+- Browser tanpa dukungan refraksi SVG menggunakan fallback blur.
+- API konfigurasi utama tersedia melalui objek `LiquidGlass.defaults`, `LiquidGlass.templates`, dan `LiquidGlass.presets`.
 
 ## Fitur
 
 | Fitur | Keterangan |
 |---|---|
-| Refraksi latar | Membelokkan konten di belakang kaca menggunakan displacement map. |
-| Model Snell | Menghitung pembelokan berdasarkan indeks bias dan profil permukaan. |
-| Dispersi warna | Membuat pergeseran kanal merah, hijau, dan biru yang sedikit berbeda. |
-| Fresnel | Mengatur pantulan berdasarkan sudut permukaan. |
-| Chrome | Menambahkan pantulan lingkungan pada tepian kaca. |
-| Beer–Lambert | Mensimulasikan serapan warna berdasarkan ketebalan kaca. |
-| Pencahayaan | Menghasilkan bevel, kilau spekular, glow, dan kaustik. |
-| Bayangan 3D | Membuat beberapa lapisan bayangan mengikuti arah cahaya. |
-| Interaksi | Cahaya dapat mengikuti pointer atau kemiringan perangkat. |
-| Respons sentuh | Efek tekan dengan skala pegas dan kilau pada titik sentuh. |
-| Tema | Preset `regular`/`clear` dan `light`/`dark`/`auto`. |
-| Resize otomatis | Ukuran elemen dipantau menggunakan `ResizeObserver`. |
-| Fallback | Blur biasa tetap tersedia saat refraksi penuh tidak didukung. |
+| Refraksi latar | Membelokkan konten di belakang kaca melalui displacement map SVG. |
+| Hukum Snell | Menghitung pembelokan cahaya berdasarkan indeks bias dan profil permukaan. |
+| Dispersi dan aberasi | Memisahkan kanal warna dan memberi aberasi kromatik radial. |
+| Fresnel dan chrome | Membentuk pantulan yang berubah menurut sudut permukaan serta pantulan lingkungan di tepi. |
+| Beer–Lambert | Mensimulasikan serapan warna berdasarkan ketebalan. |
+| Pencahayaan | Bevel, specular, rim, glow, dan kaustik. |
+| Kedalaman 3D | Bayangan luar bertingkat dan garis tepi yang dipengaruhi arah cahaya. |
+| Interaksi cahaya | Arah cahaya mengikuti pointer atau orientasi perangkat. |
+| Respons sentuh | Press spring, touch glow, dan elastic drag 2D dengan momentum saat dilepas. |
+| Preset | `variant: "regular"` / `"clear"` dan `appearance: "light"` / `"dark"` / `"auto"`. |
+| Resize otomatis | Ukuran dipantau menggunakan `ResizeObserver` jika tersedia. |
+| Fallback | Blur biasa pada browser yang tidak mendukung refraksi penuh. |
 
 ## Persyaratan dan kompatibilitas
 
-Liquid Glass Kit berjalan di lingkungan browser yang menyediakan DOM, Canvas, SVG, dan API browser modern.
+Pustaka membutuhkan lingkungan browser yang menyediakan DOM, Canvas, SVG, pointer event, dan API browser modern.
 
-| Browser | Perilaku |
+| Browser/lingkungan | Perilaku |
 |---|---|
-| Chrome / Chromium | Refraksi penuh jika dukungan `backdrop-filter: url(#...)` tersedia. |
-| Edge, Brave, Opera, Samsung Internet | Refraksi penuh jika berbasis Chromium dan fitur filter tersedia. |
-| Safari | Fallback blur, dengan lapisan cahaya dan bayangan tetap ditampilkan. |
-| Firefox | Fallback blur, dengan lapisan cahaya dan bayangan tetap ditampilkan. |
+| Chrome / Chromium | Refraksi penuh jika `backdrop-filter: url(#svg)` tersedia. |
+| Edge, Brave, Opera, Samsung Internet | Refraksi penuh jika engine dan versi browser mendukung filter tersebut. |
+| Safari | Fallback blur jika filter SVG tidak didukung; lapisan cahaya dan bayangan tetap digunakan. |
+| Firefox | Fallback blur jika filter SVG tidak didukung; lapisan cahaya dan bayangan tetap digunakan. |
+| Node.js | Dapat memuat modul untuk pengujian fungsi ekspor tertentu, tetapi pembuatan elemen membutuhkan DOM browser. |
 
-Pustaka memeriksa dukungan fitur saat dimuat melalui `LiquidGlass.supported` dan pada setiap instance melalui `instance.supported`.
-
-> Dukungan fitur dapat berbeda menurut versi browser dan platform. Pemeriksaan runtime lebih dapat diandalkan daripada hanya memeriksa nama browser.
+Periksa dukungan runtime menggunakan `LiquidGlass.supported` atau `glass.supported`. Jangan mengandalkan nama browser saja karena dukungan dapat berubah antarversi.
 
 ## Instalasi
 
-### 1. Menggunakan file JavaScript langsung
+### 1. Script browser
 
-Salin `liquid-glass.js` ke proyek, lalu muat sebelum kode yang menggunakannya:
+Salin `liquid-glass.js` ke proyek dan muat sebelum kode pemanggil:
 
 ```html
+<div id="app"></div>
 <script src="./liquid-glass.js"></script>
 <script>
   const glass = LiquidGlass.createLiquidGlass("card", {
@@ -95,17 +104,17 @@ Salin `liquid-glass.js` ke proyek, lalu muat sebelum kode yang menggunakannya:
 </script>
 ```
 
-Global browser yang disediakan adalah `LiquidGlass`.
+Script browser menyediakan global `LiquidGlass`.
 
-### 2. Menggunakan npm
+### 2. npm atau bundler
 
-Paket ini mendeklarasikan `liquid-glass.js` sebagai entry point:
+Paket mendeklarasikan `liquid-glass.js` sebagai entry point:
 
 ```bash
 npm install ./liquid-glass-kit
 ```
 
-Di lingkungan bundler:
+Contoh import:
 
 ```js
 import LiquidGlass from "liquid-glass-kit";
@@ -116,129 +125,116 @@ const glass = LiquidGlass.createLiquidGlass("card", {
 });
 ```
 
-Objek ekspor menyediakan `create` dan alias `createLiquidGlass`. Jika konfigurasi bundler Anda menggunakan interoperabilitas CommonJS/ESM yang berbeda, sesuaikan bentuk import dengan bundler tersebut.
+Jika konfigurasi bundler menggunakan interoperabilitas CommonJS/ESM yang berbeda, sesuaikan bentuk import dengan konfigurasi bundler tersebut.
 
-### 3. Tanpa instalasi
+### 3. Menjalankan demo
 
-Untuk prototipe sederhana, cukup buka `demo.html` melalui server lokal. Demo memuat `./liquid-glass.js` dari direktori yang sama.
+```bash
+cd liquid-glass-kit
+python -m http.server 8000
+```
+
+Buka `http://localhost:8000/demo.html`.
 
 ## Mulai cepat
-
-### Buat elemen kaca
 
 ```js
 const glass = LiquidGlass.createLiquidGlass("capsule", {
   parent: "#app",
   width: 280,
   height: 64,
-  content: "<strong>Beranda</strong>",
+  content: "Tombol kaca",
   refraction: 30,
-  chrome: 0.5
+  chrome: 0.5,
+  press: true
 });
 ```
 
-`createLiquidGlass()` mengembalikan instance yang berisi elemen DOM dan metode untuk mengelolanya.
-
-### Tambahkan isi setelah dibuat
-
-```js
-const glass = LiquidGlass.createLiquidGlass("card", {
-  parent: "#app",
-  width: 300,
-  height: 180
-});
-
-glass.el.innerHTML = "<h2>Kartu</h2><p>Konten di dalam kaca.</p>";
-glass.el.style.color = "#ffffff";
-glass.el.style.padding = "20px";
-```
-
-Isi elemen kaca tidak ikut dibiaskan. Yang dibelokkan adalah konten yang berada **di belakang** permukaan kaca.
-
-### Ubah konfigurasi
+Ubah konfigurasi setelah instance dibuat:
 
 ```js
 glass.set({
-  refraction: 36,
-  blur: 2,
-  tint: "#8cc8ff",
-  tintOpacity: 0.12
+  refraction: 38,
+  lightAngle: 25,
+  appearance: "dark"
 });
 ```
 
-### Hapus elemen
+Hapus instance saat tidak digunakan:
 
 ```js
 glass.destroy();
 ```
 
-## Cara kerja dasar
+## Cara membuat dan menempatkan kaca
 
-Fungsi utama menerima dua bentuk pemanggilan:
+### Bentuk pemanggilan
+
+Fungsi pembuatan mendukung dua bentuk:
 
 ```js
-// Bentuk 1: nama template + konfigurasi
-LiquidGlass.createLiquidGlass("card", {
+// Nama template + objek opsi
+const a = LiquidGlass.createLiquidGlass("card", {
   width: 320,
   height: 180
 });
 
-// Bentuk 2: seluruh konfigurasi dalam satu objek
-LiquidGlass.createLiquidGlass({
+// Satu objek konfigurasi
+const b = LiquidGlass.createLiquidGlass({
   template: "card",
   width: 320,
   height: 180
 });
 ```
 
-Bentuk pertama memudahkan pemilihan template. Bentuk kedua berguna saat konfigurasi sudah disimpan sebagai satu objek.
+`LiquidGlass.create()` adalah alias dari `LiquidGlass.createLiquidGlass()`.
 
-### Menentukan elemen tujuan
-
-Properti `parent` menentukan tempat elemen baru dimasukkan:
+### Menentukan parent
 
 ```js
 parent: "#app"       // selector CSS
-parent: appElement   // referensi elemen DOM
+parent: appElement   // referensi HTMLElement
 ```
 
-Jika `parent` tidak diberikan, elemen dibuat tetapi tidak otomatis dimasukkan ke dokumen.
+Jika `parent` tidak diberikan, elemen baru dibuat tetapi tidak otomatis dimasukkan ke dokumen. Anda dapat menambahkannya sendiri melalui DOM.
 
-Untuk menggunakan elemen yang sudah ada, berikan `element`:
+### Menggunakan elemen yang sudah ada
 
 ```js
 const glass = LiquidGlass.createLiquidGlass("card", {
-  element: "#existing-card"
+  element: "#existing-card",
+  refraction: 32,
+  chrome: 0.5
 });
 ```
 
-Jika `element` diberikan, pustaka menerapkan efek ke elemen tersebut, bukan membuat elemen baru.
+`element` dapat berupa selector atau referensi `HTMLElement`. Jika opsi ini diberikan, pustaka menerapkan efek ke elemen tersebut, bukan membuat elemen baru.
 
 ### Mengatur ukuran
 
 ```js
-width: 280,           // angka berarti px
+width: 280,       // angka berarti px
 height: 64,
-width: "100%",        // string diteruskan sebagai nilai CSS
-height: "auto"
+width: "100%",    // string diteruskan sebagai nilai CSS
+height: "auto"    // menghapus ukuran eksplisit
 ```
 
-Nilai `"auto"` menghapus ukuran eksplisit sehingga ukuran mengikuti tata letak/isi elemen. Untuk template `circle`, jika hanya `width` yang diberikan, `height` mengikuti `width`, dan sebaliknya.
+Jika template `circle` hanya menerima `width` atau `height`, dimensi yang tidak diberikan akan mengikuti dimensi yang diberikan.
 
 ## Template bentuk
 
-Template menentukan ukuran awal dan geometri elemen. Ukuran tersebut dapat ditimpa melalui `width`, `height`, dan `radius`.
+Template menentukan ukuran awal, radius, dan pada `ellipse` juga bentuk geometris.
 
-| Template | Bentuk | Ukuran awal | Radius |
+| Template | Bentuk | Ukuran awal | Radius/karakteristik |
 |---|---|---:|---|
-| `custom` | Bentuk bebas / kotak membulat | 200 × 120 px | 24 px |
+| `custom` | Kotak membulat | 200 × 120 px | 24 px |
 | `box` | Kotak membulat | 160 × 160 px | 20 px |
 | `card` | Kartu | 300 × 190 px | 28 px |
 | `longbox` | Kotak memanjang | 360 × 72 px | 18 px |
 | `capsule` | Kapsul | 240 × 64 px | Setengah tinggi |
 | `circle` | Lingkaran | 120 × 120 px | Setengah sisi terpendek |
 | `squircle` | Kotak superbulat | 160 × 160 px | 36% sisi terpendek |
-| `ellipse` | Elips | 220 × 140 px | Geometri elips |
+| `ellipse` | Elips | 220 × 140 px | Bentuk elips |
 
 ### Contoh template
 
@@ -257,9 +253,7 @@ const iconButton = LiquidGlass.createLiquidGlass("circle", {
 });
 ```
 
-### Membuat template sendiri
-
-`LiquidGlass.templates` dapat diperluas:
+### Menambahkan template sendiri
 
 ```js
 LiquidGlass.templates.ticket = {
@@ -274,257 +268,354 @@ const ticket = LiquidGlass.createLiquidGlass("ticket", {
 });
 ```
 
-Template kustom menggunakan bentuk kotak membulat kecuali bentuk ditentukan oleh struktur template yang tersedia di pustaka.
+Template tambahan menerima properti ukuran dan radius yang sama. Bentuk default-nya kotak membulat; template `ellipse` bawaan menggunakan `shape: "ellipse"`.
 
 ## Referensi API
 
 ### `LiquidGlass.create()` / `LiquidGlass.createLiquidGlass()`
 
-Membuat instance Liquid Glass.
-
 ```js
 const glass = LiquidGlass.createLiquidGlass(template, options);
 ```
 
-| Argumen | Tipe | Keterangan |
-|---|---|---|
-| `template` | `string` | Nama template, misalnya `"card"` atau `"capsule"`. |
-| `options` | `object` | Konfigurasi instance. |
-| `options` (bentuk objek tunggal) | `object` | Alternatif: masukkan `template` dan opsi lain dalam satu objek. |
-
-Keduanya adalah alias dari fungsi pembuatan yang sama.
+- `template`: nama template dalam bentuk string.
+- `options`: objek konfigurasi instance.
+- Alternatif: satu objek yang berisi `template` dan opsi lainnya.
+- Mengembalikan objek instance.
 
 ### Properti instance
 
 | Properti | Tipe | Keterangan |
 |---|---|---|
 | `glass.el` | `HTMLElement` | Elemen DOM yang diberi efek kaca. |
-| `glass.config` | `object` | Salinan konfigurasi instance saat ini. |
-| `glass.supported` | `boolean` | `true` jika jalur refraksi penuh didukung. |
+| `glass.config` | `object` | Salinan konfigurasi efektif instance saat ini. |
+| `glass.supported` | `boolean` | Status dukungan jalur refraksi penuh. |
+
+`glass.config` merupakan salinan objek konfigurasi; ubah konfigurasi melalui `glass.set()` agar proses render dijadwalkan dengan benar.
 
 ### `glass.set(patch)`
 
-Mengubah satu atau beberapa opsi setelah instance dibuat.
+Memperbarui satu atau beberapa opsi:
 
 ```js
 glass.set({
   refraction: 40,
   lightAngle: 25,
-  appearance: "dark"
+  elastic: true
 });
 ```
 
-- `patch` adalah objek berisi properti konfigurasi yang ingin diubah.
-- Properti yang tidak disertakan tetap menggunakan nilai sebelumnya.
-- Perubahan `template`, `width`, atau `height` juga memperbarui ukuran/template.
+- Opsi yang tidak disebutkan tetap menggunakan nilai sebelumnya.
+- `template`, `width`, dan `height` memicu pembaruan ukuran/template.
+- Memperbarui binding interaksi dan menjadwalkan render ulang bila diperlukan.
 - Mengembalikan instance yang sama sehingga pemanggilan dapat dirangkai.
 
 ### `glass.resize(width, height)`
 
-Mengubah ukuran elemen.
+Mengubah ukuran elemen. Angka berarti piksel dan string diteruskan sebagai nilai CSS.
 
 ```js
 glass.resize(320, 180);
 ```
 
-Argumen ukuran menerima angka dalam piksel atau string CSS, sama seperti `width` dan `height`.
-
 ### `glass.refresh()`
 
-Memaksa pustaka menghitung ulang peta efek.
+Memaksa perhitungan ulang peta efek:
 
 ```js
 await document.fonts.ready;
 glass.refresh();
 ```
 
-Gunakan ketika perubahan eksternal memengaruhi tampilan tetapi tidak memicu perubahan ukuran yang terdeteksi.
+Gunakan ketika perubahan eksternal memengaruhi tampilan tetapi tidak terdeteksi sebagai perubahan ukuran.
 
 ### `glass.destroy()`
 
-Membersihkan instance:
-
-```js
-glass.destroy();
-```
-
-Metode ini membatalkan pekerjaan render terjadwal, melepas observer dan event listener milik instance, menghapus filter SVG, membersihkan style efek, serta menghapus elemen jika elemen tersebut dibuat oleh pustaka.
+Membersihkan observer, event listener, filter SVG, animasi terjadwal, style efek, dan lapisan efek sentuh. Jika elemen dibuat oleh pustaka, elemen tersebut juga dihapus dari DOM. Jika menggunakan `element` milik Anda sendiri, elemen tidak dihapus.
 
 ### `LiquidGlass.setDefaults(options)`
 
-Mengubah nilai default global untuk instance yang dibuat **setelah** pemanggilan:
+Mengubah default global untuk instance yang dibuat setelah pemanggilan:
 
 ```js
 LiquidGlass.setDefaults({
   chrome: 0.6,
-  lightAngle: -45
+  lightAngle: -45,
+  appearance: "dark"
 });
 ```
 
-Opsi instance tetap dapat menimpa default global.
+Konfigurasi instance dapat menimpa default global. Pemanggilan ini mengubah objek default pustaka yang berlaku untuk pembuatan berikutnya.
 
 ### Properti tingkat pustaka
 
 | Properti | Keterangan |
 |---|---|
-| `LiquidGlass.templates` | Daftar template bentuk; dapat ditambah. |
-| `LiquidGlass.defaults` | Objek konfigurasi default. |
-| `LiquidGlass.supported` | Status dukungan refraksi penuh pada lingkungan saat ini. |
-| `LiquidGlass.presets.variant` | Preset konfigurasi varian. |
-| `LiquidGlass.presets.appearance` | Preset konfigurasi appearance. |
+| `LiquidGlass.templates` | Objek template bentuk; dapat ditambah atau disesuaikan. |
+| `LiquidGlass.defaults` | Objek nilai konfigurasi default. |
+| `LiquidGlass.supported` | Hasil pemeriksaan dukungan refraksi penuh pada lingkungan saat ini. |
+| `LiquidGlass.presets.variant` | Objek preset `regular` dan `clear`. |
+| `LiquidGlass.presets.appearance` | Objek preset `light` dan `dark`. |
+| `LiquidGlass._compute` | Fungsi internal untuk pengujian perhitungan; bukan API konfigurasi aplikasi. |
 
-## Referensi konfigurasi
+## Referensi konfigurasi lengkap
 
-Semua opsi dapat diberikan saat membuat instance atau diubah melalui `glass.set()`.
+Semua properti di bawah ini dapat diberikan saat pembuatan atau diubah menggunakan `glass.set()`. Default mengacu pada objek `LiquidGlass.defaults` di implementasi paket.
 
-### Bentuk dan ukuran
+**Cara membaca tabel:** rentang adalah panduan nilai yang wajar/diterapkan oleh desain parameter, bukan selalu validasi keras. Nilai ekstrem dapat menghasilkan hasil visual yang tidak diinginkan. Untuk opsi yang menerima warna, gunakan format warna CSS.
 
-| Opsi | Default | Tipe / nilai | Keterangan |
+### 1. Bentuk dan ukuran
+
+| Opsi | Default | Nilai | Fungsi dan cara penggunaan |
 |---|---:|---|---|
-| `template` | `"capsule"` | Nama template | Template bentuk awal. |
-| `width` | Template | Angka / string CSS | Lebar elemen. Angka berarti px. |
-| `height` | Template | Angka / string CSS | Tinggi elemen. Angka berarti px. |
-| `radius` | `"auto"` | Angka / `"auto"` | Radius sudut dalam px; `"auto"` mengikuti template. |
+| `template` | `"capsule"` | Nama template | Memilih geometri dan ukuran awal. Contoh: `template: "card"`. |
+| `width` | Mengikuti template | Angka / string CSS | Lebar elemen. Angka berarti px; string seperti `"100%"` atau `"min(100%, 360px)"` diteruskan ke CSS. |
+| `height` | Mengikuti template | Angka / string CSS | Tinggi elemen. Angka berarti px; `"auto"` menghapus tinggi eksplisit. |
+| `radius` | `"auto"` | `"auto"` / angka | Radius sudut dalam px. `"auto"` memakai radius template; angka akan dibatasi agar tidak melebihi setengah sisi terpendek. |
 
-### Refraksi dan permukaan
+### 2. Refraksi dan geometri optik
 
-| Opsi | Default | Rentang / nilai | Keterangan |
+| Opsi | Default | Rentang/pilihan | Fungsi dan cara penggunaan |
 |---|---:|---|---|
-| `refraction` | `26` | `0–80` | Besar maksimum pembelokan latar di tepi, dalam px. |
-| `bezel` | `24` | `4–60` | Lebar area lengkung tepi. Secara internal dibatasi maksimal setengah sisi terpendek. |
-| `ior` | `1.5` | `1–2.5` | Indeks bias yang digunakan dalam perhitungan Snell. |
-| `slope` | `0.95` | `0.3–3` | Batas kemiringan peta pergeseran. Nilai di atas 1 dapat menghasilkan distorsi lebih kuat. |
-| `surface` | `"squircle"` | `squircle`, `circle`, `concave`, `lip` | Profil permukaan lengkung. |
-| `dispersion` | `0.05` | `0–0.4` | Besar pemisahan warna kanal RGB. `0` menonaktifkannya. |
-| `magnify` | `0` | `0–0.5` | Efek pembesaran seperti lensa lup di bagian tengah. |
+| `refraction` | `26` | `0–80` px | Besar pembelokan maksimum di tepi. Naikkan untuk distorsi latar yang lebih kuat; gunakan `0` untuk meniadakan displacement utama. |
+| `bezel` | `24` | `4–60` px | Lebar zona lengkung dari tepi menuju bidang datar. Nilai lebih besar membuat transisi refraksi menyebar lebih jauh. Secara internal dibatasi maksimal setengah sisi terpendek. |
+| `ior` | `1.5` | `1–2.5` | *Index of Refraction*, indeks bias untuk hukum Snell. Nilai mendekati `1` mengurangi pembelokan; nilai lebih tinggi memperkuat respons optik. |
+| `slope` | `0.95` | `0.3–3` | Batas perubahan displacement per langkah jarak. Nilai di bawah/sekitar `1` cenderung menjaga peta lebih stabil; nilai di atas `1` mengizinkan perubahan lebih agresif dan distorsi lebih kuat. |
+| `surface` | `"squircle"` | `squircle`, `circle`, `concave`, `lip` | Memilih profil lengkung permukaan yang digunakan untuk menghitung refraksi. Lihat penjelasan di bawah tabel. |
+| `dispersion` | `0.05` | `0–0.4` | Dispersi warna: kanal RGB menerima skala pembelokan sedikit berbeda. `0` menonaktifkan efek pelangi. |
+| `magnify` | `0` | `0–0.5` | Menambahkan pembesaran seperti lensa lup pada bagian tengah. Mulai dari nilai kecil, misalnya `0.05`. |
 
 Profil `surface`:
 
-- `squircle`: lengkung standar yang halus.
+- `squircle`: profil standar dengan transisi lengkung halus.
 - `circle`: profil lengkung lingkaran.
-- `concave`: profil cekung; implementasi membalik arah pergeseran permukaan.
-- `lip`: profil dengan tepi menonjol dan perubahan lengkung setelah tepi.
-
-### Latar
-
-| Opsi | Default | Rentang | Keterangan |
-|---|---:|---:|---|
-| `blur` | `1` | `0–12` | Blur konten latar yang melewati kaca. Preset `regular` mengubahnya menjadi `2`. |
-| `saturate` | `1.6` | `0.5–3` | Saturasi warna latar. |
-| `brightness` | `1.06` | `0.6–1.6` | Kecerahan latar. |
-
-### Warna dan pantulan
-
-| Opsi | Default | Rentang / nilai | Keterangan |
-|---|---:|---|---|
-| `tint` | `"#ffffff"` | Warna CSS | Warna dasar kaca. |
-| `tintOpacity` | `0.05` | `0–1` | Opasitas tint. |
-| `absorb` | `0.08` | `0–1` | Kekuatan serapan warna berdasarkan model Beer–Lambert. |
-| `specular` | `0.8` | `0–1.5` | Kekuatan kilau spekular. |
-| `rim` | `1.5` | `0.4–6` | Lebar efek kilau tepi dalam px. |
-| `glow` | `0.5` | `0–1.5` | Kekuatan glow dan kaustik. |
-| `chrome` | `0.4` | `0–1.5` | Kekuatan pantulan lingkungan pada tepi. |
-| `edge` | `0.35` | `0–2` | Kekuatan garis tepi CSS yang tajam. |
-
-### Ketebalan, bayangan, dan cahaya
-
-| Opsi | Default | Rentang / nilai | Keterangan |
-|---|---:|---|---|
-| `thickness` | `18` | `0–80` | Ketebalan simulasi kaca; memengaruhi bayangan dan serapan. |
-| `shadow` | `0.5` | `0–1.5` | Kekuatan bayangan luar. |
-| `shadowColor` | `"#000000"` | Warna CSS | Warna bayangan. |
-| `lightAngle` | `-35` | `-180–180` | Arah sumber cahaya dalam derajat. `0` dari atas, `90` dari kanan. |
-| `interactive` | `false` | `false`, `true`, `"pointer"`, `"tilt"` | Mode pembaruan arah cahaya berdasarkan interaksi. |
-
-Mode `interactive`:
-
-- `false`: arah cahaya tetap pada `lightAngle`.
-- `true` atau `"pointer"`: arah cahaya mengikuti posisi pointer.
-- `"tilt"`: arah cahaya mengikuti orientasi perangkat ketika event orientasi tersedia.
-
-### Gaya, animasi, dan fallback
-
-| Opsi | Default | Rentang / nilai | Keterangan |
-|---|---:|---|---|
-| `variant` | `"regular"` | `"regular"` / `"clear"` | Preset gaya kaca. |
-| `appearance` | `"light"` | `"light"` / `"dark"` / `"auto"` | Preset tampilan terang, gelap, atau mengikuti sistem. |
-| `press` | `false` | `false`, `true`, angka | Aktifkan respons tekan dengan pegas. `true` berarti skala bertambah sekitar 6%; angka menentukan besar skala. |
-| `touchGlow` | `0.8` | `0–1` | Kilau putih lembut yang muncul di titik sentuh dan mengikuti jari (sedikit tertinggal) saat disentuh atau ditarik, lalu memudar saat dilepas. Berjalan di lapisan terpisah (hanya `transform`/`opacity`), jadi ringan. `0` = mati. |
-| `materialize` | `0` | Milidetik | Durasi kemunculan efek lensing secara bertahap. |
-| `fallbackBlur` | `10` | `0–30` | Nilai blur saat refraksi penuh tidak didukung. |
-| `clip` | `true` | Boolean | Potong isi elemen mengikuti sudut kaca. |
-
-### Penempatan dan konten
-
-| Opsi | Default | Tipe | Keterangan |
-|---|---|---|---|
-| `parent` | `null` | Selector / `Element` | Tempat memasukkan elemen baru. |
-| `content` | `null` | String / `Node` | Konten awal elemen kaca. |
-| `className` | `""` | String | Class CSS tambahan. |
-| `element` | `null` | Selector / `Element` | Elemen yang sudah ada untuk diberi efek. |
-
-Jika `content` berupa string, pustaka memasukkannya sebagai HTML melalui `innerHTML`. Jangan gunakan string dari sumber yang tidak tepercaya. Jika konten berasal dari input pengguna, buat `Node` secara aman atau atur `textContent` setelah instance dibuat.
-
-## Warna otomatis, aberasi, dan tarikan elastis
-
-| Opsi | Bawaan | Rentang | Arti |
-|---|---|---|---|
-| `tintMode` | `"manual"` | `auto`, `manual` | `auto`: tint ketebalan diambil per piksel dari latar. `manual`: memakai `tint`. |
-| `shadowColorMode` | `"manual"` | `auto`, `manual` | Sama, untuk bayangan ketebalan di dalam kaca. Bayangan luar tetap memakai `shadowColor`. |
-| `adaptRadius` | `14` | `2–40` | Luas area latar yang dirata-rata untuk warna `auto`. |
-| `aberration` | `2` | `0–12` | Aberasi kromatik lensa dalam px, makin kuat ke arah tepi. |
-| `elastic` | `false` | boolean | Aktifkan tarikan elastis ala Apple: kaca meregang searah tarikan (sisi seberang tertambat), menipis di sisi tegak lurus, lalu memantul balik dengan pegas yang membawa momentum lepasan jari. Bukan morphing. Sudah termasuk respons tekan kecil (4%). |
-| `elasticSquash` | `0.45` | `0–0.8` | Seberapa tipis kaca di sisi tegak lurus saat diregangkan (menjaga kesan volume). `0` = peregangan murni. |
-| `elasticSettle` | `0.9` | `0.2–6` | Detik sampai diam. Makin besar, makin lama memantul. |
-| `elasticBounce` | `2` | `1–6` | Jumlah pantulan per detik. |
-| `elasticMax` | `60` | px | Batas jauh tarikan. |
-| `elasticOffCenter` | `0.35` | `0–1` | Pengaruh posisi pegang yang meleset dari tengah pada arah menyamping. |
-
-- Tepi atau ujung yang dipegang ditarik, sisi seberangnya tertambat. Pegangan di tengah mengikuti arah tarikan.
-- Saat dilepas, pantulan pertama mengarah berlawanan dengan tarikan (contoh: ditarik ke bawah-kiri, memantul ke atas-kanan).
-- Warna `auto`, aberasi, dan refraksi hanya jalan di Chromium. Di Safari/Firefox warna memakai nilai manual.
-
-## Preset tampilan
-
-Preset adalah kumpulan nilai awal, bukan mode yang mengunci konfigurasi. Opsi yang Anda berikan sendiri tetap memiliki prioritas lebih tinggi daripada nilai preset.
-
-### Variant
-
-| Variant | Efek utama |
-|---|---|
-| `regular` | Tampilan lebih berembun; blur dan tint sedikit lebih kuat. |
-| `clear` | Tampilan lebih bening; blur dan tint dihilangkan, dengan specular lebih kuat. |
-
-### Appearance
-
-| Appearance | Efek utama |
-|---|---|
-| `light` | Menggunakan konfigurasi warna terang. |
-| `dark` | Tint gelap, absorb dan shadow lebih kuat, brightness lebih rendah. |
-| `auto` | Memilih `light` atau `dark` berdasarkan `prefers-color-scheme` sistem. |
+- `concave`: menggunakan profil squircle dengan arah displacement dibalik.
+- `lip`: menambahkan karakter tepi menonjol lalu perubahan lengkung di belakangnya.
 
 Contoh:
+
+```js
+glass.set({
+  surface: "lip",
+  bezel: 30,
+  ior: 1.7,
+  refraction: 38,
+  dispersion: 0.08
+});
+```
+
+### 3. Latar
+
+| Opsi | Default | Rentang/pilihan | Fungsi dan cara penggunaan |
+|---|---:|---|---|
+| `blur` | `1` | `0–12` | Blur konten latar di balik kaca. Nilai lebih besar melembutkan detail; preset `regular` menetapkan `2` jika tidak ditimpa. |
+| `saturate` | `1.6` | `0.5–3` | Saturasi warna latar. `1` adalah tingkat normal; di atas `1` memperkuat warna. |
+| `brightness` | `1.06` | `0.6–1.6` | Kecerahan latar setelah filter. Nilai di bawah `1` menggelapkan; di atas `1` mencerahkan. |
+
+### 4. Warna, serapan, dan pantulan
+
+| Opsi | Default | Rentang/pilihan | Fungsi dan cara penggunaan |
+|---|---:|---|---|
+| `tint` | `"#ffffff"` | Warna CSS | Warna dasar/tint kaca. Contoh: `"#9dcfff"`, `"rgba(255,255,255,.2)"`. |
+| `tintOpacity` | `0.05` | `0–1` | Opasitas tint. Naikkan untuk membuat warna permukaan lebih terlihat. |
+| `absorb` | `0.08` | `0–1` | Serapan warna model Beer–Lambert. Efeknya berkaitan dengan ketebalan; nilai tinggi membuat kesan kaca lebih pekat. |
+| `specular` | `0.8` | `0–1.5` | Intensitas kilau spekular pada permukaan/tepi. |
+| `rim` | `1.5` | `0.4–6` px | Lebar karakter garis kilau tepi. |
+| `glow` | `0.5` | `0–1.5` | Intensitas pendar tepi dan kaustik. |
+| `chrome` | `0.4` | `0–1.5` | Intensitas pantulan lingkungan bernuansa metalik pada tepi. |
+
+Contoh kaca biru dengan pantulan tegas:
+
+```js
+glass.set({
+  tint: "#9dcfff",
+  tintOpacity: 0.12,
+  absorb: 0.16,
+  specular: 1.1,
+  rim: 2.2,
+  chrome: 0.65
+});
+```
+
+### 5. Warna adaptif dan aberasi
+
+| Opsi | Default | Rentang/pilihan | Fungsi dan cara penggunaan |
+|---|---:|---|---|
+| `tintMode` | `"manual"` | `"manual"` / `"auto"` | `manual` memakai warna `tint`; `auto` mengambil warna latar untuk lapisan tint ketebalan secara per piksel. |
+| `shadowColorMode` | `"manual"` | `"manual"` / `"auto"` | `manual` memakai warna tetap untuk bayangan internal ketebalan; `auto` mengikuti warna latar. Bayangan luar tetap menggunakan `shadowColor`. |
+| `adaptRadius` | `14` | `2–40` px | Radius blur/area pengambilan sampel untuk warna adaptif. Nilai lebih besar merata-ratakan area yang lebih luas. |
+| `aberration` | `2` | `0–12` px | Aberasi kromatik radial. Kanal warna bergeser ke arah tepi; `0` menonaktifkan aberasi ini. |
+
+Contoh:
+
+```js
+glass.set({
+  tintMode: "auto",
+  shadowColorMode: "auto",
+  adaptRadius: 18,
+  aberration: 3
+});
+```
+
+Mode warna `auto`, aberasi, dan refraksi SVG penuh bergantung pada jalur filter Chromium yang didukung. Pada fallback browser, mode warna adaptif dipaksa kembali ke `manual`.
+
+### 6. Ketebalan, bayangan, dan cahaya
+
+| Opsi | Default | Rentang/pilihan | Fungsi dan cara penggunaan |
+|---|---:|---|---|
+| `thickness` | `18` | `0–80` px | Ketebalan simulasi kaca. Memengaruhi kedalaman bayangan, bevel, dan serapan warna. |
+| `shadow` | `0.5` | `0–1.5` | Intensitas bayangan luar. `0` mematikan bayangan luar yang dibentuk opsi ini. |
+| `shadowColor` | `"#000000"` | Warna CSS | Warna bayangan luar. Tidak sama dengan warna bayangan internal adaptif. |
+| `lightAngle` | `-35` | `-180–180` derajat | Arah sumber cahaya. `0` = dari atas, `90` = dari kanan, `-90` = dari kiri, `180`/`-180` = dari bawah. |
+| `interactive` | `false` | `false`, `true`, `"pointer"`, `"tilt"` | Mengatur sumber pembaruan `lightAngle`. `false` memakai sudut tetap; `true`/`"pointer"` mengikuti pointer; `"tilt"` memakai orientasi perangkat bila tersedia. |
+| `edge` | `0.35` | `0–2` | Intensitas garis tepi CSS yang tajam. Tetap dapat terlihat pada browser fallback. |
+
+Contoh arah cahaya statis:
+
+```js
+glass.set({ lightAngle: 90, thickness: 24, shadow: 0.7 });
+```
+
+Contoh cahaya mengikuti pointer:
+
+```js
+const glass = LiquidGlass.createLiquidGlass("card", {
+  parent: "#app",
+  interactive: "pointer"
+});
+```
+
+### 7. Interaksi, tekan, dan tarikan elastis
+
+| Opsi | Default | Rentang/pilihan | Fungsi dan cara penggunaan |
+|---|---:|---|---|
+| `press` | `false` | `false`, `true`, angka | Mengaktifkan respons tekan dengan pegas. `true` menggunakan skala sekitar `6%`; angka seperti `0.04` menentukan tambahan skala secara langsung. |
+| `touchGlow` | `0.8` | `0–1` | Intensitas kilau putih radial pada titik pointer/touch. Kilau mengikuti posisi jari dengan sedikit keterlambatan dan memudar saat dilepas. `0` menonaktifkannya. |
+| `elastic` | `false` | Boolean | Mengaktifkan deformasi tarik 2D. Saat pointer ditahan dan digerakkan, elemen meregang mengikuti arah tarikan, sisi berlawanan menjadi titik tambat, lalu kembali dengan pegas saat dilepas. |
+| `elasticSquash` | `0.45` | `0–0.8` | Mengatur penyusutan pada sumbu tegak lurus arah tarikan. `0` menghasilkan peregangan tanpa squash; nilai lebih tinggi memperkuat kesan volume yang terjaga. |
+| `elasticSettle` | `0.9` | `0.2–6` detik | Parameter waktu redaman menuju diam. Nilai lebih besar membuat proses settle/pantulan berlangsung lebih lama. |
+| `elasticBounce` | `2` | `1–6` Hz | Frekuensi alami pegas. Nilai lebih tinggi membuat osilasi lebih cepat. |
+| `elasticMax` | `60` | px | Skala batas tarikan. Tarikan mendekati batas menjadi semakin berat, bukan bertambah linear tanpa batas. |
+| `elasticOffCenter` | `0.35` | `0–1` | Seberapa besar posisi sentuhan yang tidak berada di tengah memengaruhi komponen tarikan menyamping. `0` menghilangkan pengaruh offset tersebut. |
+
+#### Cara mengaktifkan tarikan elastis
+
+```js
+const glass = LiquidGlass.createLiquidGlass("card", {
+  parent: "#app",
+  width: 300,
+  height: 180,
+  elastic: true,
+  elasticSquash: 0.45,
+  elasticSettle: 0.9,
+  elasticBounce: 2,
+  elasticMax: 60,
+  elasticOffCenter: 0.35,
+  touchGlow: 0.8
+});
+```
+
+#### Bagaimana arah tarikan bekerja
+
+- Arah deformasi diperbarui selama pointer bergerak, sehingga bukan hanya memakai arah gerakan pertama.
+- Jika tarikan awal menuju kanan-bawah lalu posisi tarikan berubah ke kiri-bawah atau kiri-atas, orientasi deformasi ikut diperbarui ke arah tarikan saat ini.
+- Arah dihitung dari perpindahan pointer terhadap titik awal drag. Perubahan arah yang sangat kecil di bawah ambang gerak sekitar 3 px tidak langsung mengganti sumbu, untuk menghindari perubahan orientasi akibat jitter.
+- Besar perpindahan dibatasi secara elastis oleh `elasticMax`; arah sumbu dihitung dari vektor gerak mentah agar pembatasan jarak tidak mengubah orientasinya.
+- Ketika dilepas, pegas menggunakan kecepatan gerak terakhir sebagai momentum awal, selama pointer tidak berhenti cukup lama sebelum dilepas.
+
+`elastic` juga memberi respons tekan kecil secara otomatis ketika `press` tidak ditentukan. Jika `press: true` atau angka diberikan, nilai `press` tersebut mengambil alih pengaturan skala tekan.
+
+**Catatan input:** mode elastic menggunakan Pointer Events dan menonaktifkan gesture browser bawaan pada elemen (`touch-action: none`) selama mode ini aktif. Ini membuat drag sentuh dapat dikendalikan oleh efek, tetapi berarti elemen tersebut tidak lagi memakai gesture scroll/zoom browser normal ketika interaksi dimulai.
+
+### 8. Animasi kemunculan dan fallback
+
+| Opsi | Default | Rentang/pilihan | Fungsi dan cara penggunaan |
+|---|---:|---|---|
+| `variant` | `"regular"` | `"regular"` / `"clear"` | Memilih preset karakter kaca. Lihat [Preset variant dan appearance](#preset-variant-dan-appearance). |
+| `appearance` | `"light"` | `"light"` / `"dark"` / `"auto"` | Memilih preset warna terang/gelap atau mengikuti preferensi sistem. |
+| `materialize` | `0` | Milidetik | Durasi peningkatan displacement map dari nol ke nilai penuh saat elemen pertama kali dirender. `0` menonaktifkan animasi ini. |
+| `fallbackBlur` | `10` | `0–30` px | Blur minimum yang digunakan saat refraksi penuh tidak didukung. Nilai aktual fallback menggunakan nilai terbesar antara `blur` dan `fallbackBlur`. |
+| `clip` | `true` | Boolean | Memotong konten elemen mengikuti radius/bentuk kaca melalui `overflow: hidden`. `false` membiarkan konten melampaui batas elemen. |
+
+### 9. Penempatan dan konten
+
+| Opsi | Default | Tipe | Fungsi dan cara penggunaan |
+|---|---|---|---|
+| `parent` | `null` | Selector / `HTMLElement` | Target tempat elemen baru dimasukkan. |
+| `content` | `null` | String / `Node` | Konten awal. String dimasukkan melalui `innerHTML`; Node ditambahkan sebagai child. |
+| `className` | `""` | String | Class CSS tambahan yang ditambahkan ke elemen. |
+| `element` | `null` | Selector / `HTMLElement` | Elemen yang sudah ada untuk diberi efek. Jika diisi, pustaka tidak membuat elemen baru. |
+
+**Keamanan `content`:** string `content` diperlakukan sebagai HTML melalui `innerHTML`. Jangan masukkan string yang berasal dari pengguna atau sumber tidak tepercaya secara langsung. Untuk teks biasa, gunakan Node/elemen yang dibuat sendiri dan atur `textContent`.
+
+## Preset variant dan appearance
+
+Preset menyediakan nilai awal. Urutan prioritas konfigurasi adalah:
+
+1. `LiquidGlass.defaults` (default pustaka/global),
+2. preset `variant`,
+3. preset `appearance`,
+4. opsi yang diberikan pengguna (prioritas tertinggi).
+
+### `variant`
+
+| Nilai | Nilai preset yang diterapkan | Karakter visual |
+|---|---|---|
+| `regular` | `blur: 2`, `tintOpacity: 0.07` | Kaca lebih berembun dengan blur dan tint lebih terasa. |
+| `clear` | `blur: 0`, `tintOpacity: 0`, `absorb: 0`, `glow: 0.35`, `specular: 1` | Kaca lebih bening dengan kilau spekular yang lebih kuat. |
+
+### `appearance`
+
+| Nilai | Nilai preset yang diterapkan | Karakter visual |
+|---|---|---|
+| `light` | Tidak menimpa nilai tambahan | Menggunakan konfigurasi warna terang/default. |
+| `dark` | `tint: "#0a0c14"`, `tintOpacity: 0.2`, `absorb: 0.25`, `brightness: 0.9`, `specular: 0.6`, `shadow: 0.7` | Permukaan gelap dengan serapan dan bayangan lebih kuat. |
+| `auto` | Memilih `light` atau `dark` melalui `prefers-color-scheme` | Mengikuti preferensi tema sistem; perubahan tema sistem dipantau. |
+
+Contoh preset dengan override:
 
 ```js
 const glass = LiquidGlass.createLiquidGlass("card", {
   parent: "#app",
   variant: "clear",
   appearance: "dark",
+  // Override tetap menang atas nilai preset:
+  tint: "#15243a",
+  tintOpacity: 0.12,
   refraction: 32,
   press: true
 });
 ```
 
-Untuk membaca objek preset:
+Preset dapat diperiksa melalui:
 
 ```js
+console.log(LiquidGlass.presets.variant.regular);
 console.log(LiquidGlass.presets.variant.clear);
+console.log(LiquidGlass.presets.appearance.light);
 console.log(LiquidGlass.presets.appearance.dark);
 ```
 
-## Contoh penggunaan
+## Panduan mengatur tampilan
 
-### Tombol kapsul
+Gunakan panduan ini sebagai titik awal, lalu sesuaikan pada latar dan ukuran elemen sebenarnya.
+
+| Tujuan | Parameter yang biasanya diubah | Arah penyesuaian |
+|---|---|---|
+| Kaca lebih bening | `variant`, `blur`, `tintOpacity`, `absorb` | Pilih `clear`; kecilkan blur/tint/absorb. |
+| Refraksi lebih kuat | `refraction`, `ior`, `bezel` | Naikkan bertahap; perhatikan distorsi di sudut. |
+| Tepi lebih tegas | `specular`, `rim`, `chrome`, `edge` | Naikkan kilau dan pantulan secara bertahap. |
+| Kaca lebih tebal | `thickness`, `absorb`, `shadow` | Naikkan ketebalan lalu sesuaikan serapan dan bayangan. |
+| Warna kaca terlihat | `tint`, `tintOpacity`, `tintMode` | Gunakan tint manual atau mode auto pada jalur yang mendukungnya. |
+| Tampilan gelap | `appearance: "dark"` | Tambahkan override `tint` bila warna gelap bawaan tidak sesuai. |
+| Tarikan lebih lentur | `elasticSettle`, `elasticBounce` | Atur durasi redaman dan frekuensi pegas. |
+| Tarikan lebih jauh | `elasticMax` | Naikkan batas jarak secara bertahap. |
+| Penyusutan lebih terlihat | `elasticSquash` | Naikkan nilai, jangan langsung ke batas maksimum. |
+| Kilau sentuh dimatikan | `touchGlow: 0` | Tidak menampilkan lapisan glow pointer. |
+
+## Contoh konfigurasi siap pakai
+
+### Tombol kapsul bening
 
 ```js
 const button = LiquidGlass.createLiquidGlass("capsule", {
@@ -535,7 +626,7 @@ const button = LiquidGlass.createLiquidGlass("capsule", {
   press: true,
   materialize: 220,
   bezel: 14,
-  content: "<span>Mulai</span>"
+  content: "Mulai"
 });
 
 button.el.style.color = "#fff";
@@ -565,7 +656,7 @@ card.el.style.color = "#fff";
 card.el.style.padding = "20px";
 ```
 
-### Cahaya mengikuti pointer
+### Panel dengan cahaya pointer
 
 ```js
 const panel = LiquidGlass.createLiquidGlass("longbox", {
@@ -577,21 +668,45 @@ const panel = LiquidGlass.createLiquidGlass("longbox", {
 });
 ```
 
-### Konfigurasi global
+### Kartu yang dapat ditarik ke segala arah
 
 ```js
-LiquidGlass.setDefaults({
-  chrome: 0.6,
-  lightAngle: -45,
-  appearance: "dark"
-});
-
-const first = LiquidGlass.createLiquidGlass("card", {
-  parent: "#app"
+const draggableGlass = LiquidGlass.createLiquidGlass("card", {
+  parent: "#app",
+  width: 300,
+  height: 180,
+  elastic: true,
+  elasticMax: 72,
+  elasticSettle: 0.85,
+  elasticBounce: 2.2,
+  elasticSquash: 0.42,
+  elasticOffCenter: 0.3,
+  touchGlow: 0.75
 });
 ```
 
-Default global hanya memengaruhi instance yang dibuat setelah `setDefaults()` dipanggil.
+### Default global
+
+```js
+LiquidGlass.setDefaults({
+  variant: "clear",
+  appearance: "dark",
+  chrome: 0.6,
+  lightAngle: -45
+});
+
+// Instance ini memakai default global di atas.
+const first = LiquidGlass.createLiquidGlass("card", {
+  parent: "#app"
+});
+
+// Opsi lokal menimpa default global.
+const second = LiquidGlass.createLiquidGlass("card", {
+  parent: "#app",
+  appearance: "light",
+  chrome: 0.25
+});
+```
 
 ### Beberapa elemen dengan konfigurasi sama
 
@@ -603,9 +718,8 @@ const shared = {
   refraction: 30
 };
 
-const items = ["Beranda", "Cari", "Koleksi"];
-
-const glasses = items.map((label) =>
+const labels = ["Beranda", "Cari", "Koleksi"];
+const glasses = labels.map((label) =>
   LiquidGlass.createLiquidGlass("capsule", {
     parent: "#navigation",
     width: 120,
@@ -618,63 +732,60 @@ const glasses = items.map((label) =>
 
 ## Demo
 
-File `demo.html` merupakan halaman demonstrasi interaktif. Demo menampilkan beberapa template sekaligus dan menyediakan panel untuk mengubah konfigurasi semua kaca.
+`demo.html` adalah halaman demonstrasi interaktif yang memuat beberapa template dan panel pengaturan.
 
-Fitur panel demo:
+Fitur panel demo meliputi:
 
-- Slider untuk parameter numerik.
+- Slider untuk parameter numerik yang disediakan demo.
 - Pilihan `surface`, `variant`, `appearance`, dan `interactive`.
-- Pemilih warna untuk `tint` dan `shadowColor`.
-- Opsi `clip`.
-- Tombol reset.
-- Tombol untuk menyalin konfigurasi saat ini.
+- Pemilih warna `tint` dan `shadowColor`.
+- Pengaturan `clip`.
+- Tombol reset dan penyalinan konfigurasi saat ini.
 
-Jalankan dari server lokal agar pemuatan file JavaScript konsisten:
+Jalankan dari server lokal:
 
 ```bash
-cd liquid-glass-kit
 python -m http.server 8000
 ```
 
-Kemudian buka:
+Kemudian buka `http://localhost:8000/demo.html`.
 
-```text
-http://localhost:8000/demo.html
-```
+## Cara kerja internal
 
-## Cara kerja efek optik
+Implementasi memisahkan peta displacement dan peta pencahayaan agar perubahan parameter cahaya tidak selalu memaksa perhitungan ulang refraksi.
 
-Implementasi di `liquid-glass.js` memisahkan perhitungan geometri, refraksi, dan pencahayaan menjadi beberapa tahap.
+1. **Geometri** — menghitung jarak ke tepi dan normal permukaan untuk rounded rectangle atau elips.
+2. **Permukaan** — membentuk profil tinggi bezel dan kemiringan berdasarkan `surface`.
+3. **Refraksi** — menggunakan hukum Snell untuk membuat displacement map.
+4. **Dispersi** — menerapkan pembelokan berbeda pada kanal warna.
+5. **Optik** — menggabungkan Fresnel, chrome, dan serapan Beer–Lambert.
+6. **Cahaya** — membentuk bevel, specular, rim, glow, dan kaustik.
+7. **Kedalaman** — membentuk bayangan luar bertingkat berdasarkan `thickness`, `shadow`, `shadowColor`, dan `lightAngle`.
+8. **Interaksi** — memperbarui transformasi tekan/tarikan melalui satu loop `requestAnimationFrame`; perubahan tarikan tidak perlu menghitung ulang peta refraksi.
 
-1. **Geometri** — menghitung jarak ke tepi dan normal permukaan untuk bentuk kotak membulat atau elips.
-2. **Permukaan** — membentuk profil tinggi bezel dan kemiringan berdasarkan jenis permukaan.
-3. **Refraksi** — menggunakan hukum Snell untuk menghitung defleksi dan membuat displacement map.
-4. **Dispersi** — menerapkan skala pembelokan yang berbeda pada kanal merah, hijau, dan biru.
-5. **Optik** — menghitung Fresnel, pantulan lingkungan, dan serapan warna.
-6. **Cahaya** — membentuk pencahayaan bevel, garis spekular, glow, dan kaustik.
-7. **Kedalaman** — menghasilkan bayangan luar berlapis yang dipengaruhi ketebalan dan arah cahaya.
-
-Peta pergeseran dan peta cahaya dihitung terpisah dan di-cache. Karena itu, perubahan parameter pencahayaan tidak selalu memerlukan perhitungan ulang peta refraksi.
+Beberapa konstanta internal seperti resolusi tabel refraksi, batas resolusi peta, koefisien pegas, dan ambang penghentian animasi merupakan detail implementasi, bukan opsi konfigurasi publik. Ubah hanya melalui modifikasi source code yang disengaja; konstanta tersebut tidak tersedia sebagai properti `options`.
 
 ## Performa dan praktik penggunaan
 
-- Letakkan kaca di atas gambar, gradien, teks, atau konten yang terlihat. Latar polos yang seragam tidak memberi banyak detail untuk dibiaskan.
-- Gunakan ukuran elemen secukupnya. Peta piksel untuk elemen besar otomatis menggunakan skala resolusi yang lebih rendah.
-- Hindari mengubah `width` dan `height` elemen besar pada setiap frame animasi. Perubahan ukuran membuat peta perlu dihitung ulang.
-- Gunakan `glass.set()` untuk mengubah konfigurasi, bukan membuat ulang elemen setiap kali.
-- Panggil `glass.destroy()` ketika elemen tidak lagi diperlukan.
-- Atur `interactive: "pointer"` hanya pada elemen yang memang membutuhkan respons arah cahaya.
-- Gunakan `fallbackBlur` untuk mengatur tampilan pada browser yang tidak mendukung refraksi penuh.
-- Jika font atau konten eksternal selesai dimuat dan tampilan perlu dihitung ulang, panggil `glass.refresh()`.
+- Letakkan kaca di atas gambar, gradien, teks, atau konten yang memiliki detail agar refraksi terlihat.
+- Gunakan ukuran elemen secukupnya. Peta piksel otomatis memakai skala resolusi yang dibatasi berdasarkan ukuran elemen dan `devicePixelRatio`.
+- Hindari mengubah ukuran elemen besar pada setiap frame animasi karena perubahan ukuran memicu perhitungan ulang peta.
+- Gunakan `glass.set()` untuk memperbarui konfigurasi; jangan membuat ulang elemen setiap kali nilai berubah.
+- Panggil `glass.destroy()` saat instance tidak lagi diperlukan.
+- Aktifkan `interactive: "pointer"` hanya pada elemen yang membutuhkan cahaya dinamis.
+- Gunakan `fallbackBlur` untuk mengatur blur pada browser tanpa refraksi penuh.
+- Panggil `glass.refresh()` setelah font atau konten eksternal selesai dimuat jika tampilan perlu dihitung ulang.
+- Untuk banyak elemen besar, uji performa pada perangkat target; biaya peta bergantung pada luas elemen dan frekuensi perubahan konfigurasi/ukuran.
 
 ## Batasan
 
-- Refraksi penuh bergantung pada dukungan browser terhadap `backdrop-filter: url(#svg)`. Browser yang tidak mendukungnya menggunakan fallback blur.
-- Efek hanya membelokkan konten di belakang kaca; konten anak di dalam elemen tidak ikut dibiaskan.
-- Hasil visual tidak identik piksel dengan implementasi native Apple. Pustaka ini merupakan pendekatan berbasis teknologi web.
-- Pustaka tidak membaca luminansi latar secara native untuk menyesuaikan tint dan bayangan secara otomatis.
+- Refraksi penuh bergantung pada dukungan `backdrop-filter: url(#svg)`. Browser yang tidak mendukungnya menggunakan fallback blur.
+- Efek membelokkan konten di belakang permukaan kaca, bukan konten anak di dalam elemen.
+- Hasil visual merupakan simulasi berbasis teknologi web dan tidak identik piksel dengan implementasi native Apple.
+- Mode tint/bayangan adaptif dan aberasi bergantung pada jalur filter yang mendukungnya; pada fallback, mode warna kembali ke manual.
+- `interactive: "tilt"` bergantung pada ketersediaan event orientasi perangkat dan izin/platform yang relevan.
+- Mode `elastic` mengambil alih pointer gesture pada elemen saat interaksi aktif melalui `touch-action: none`.
 - Penggabungan beberapa elemen kaca menjadi satu bentuk cair yang saling menyatu (*morphing*) belum tersedia.
-- Mode `tilt` bergantung pada ketersediaan event orientasi perangkat dan izin/platform yang relevan.
 
 ## Struktur paket
 
@@ -688,7 +799,7 @@ liquid-glass-kit/
 └── README.md
 ```
 
-`assets/liquid-glass-kit-preview.png` adalah thumbnail dokumentasi. File implementasi, demo, dan metadata paket tetap dipertahankan dari arsip sumber.
+`assets/liquid-glass-kit-preview.png` adalah gambar pratinjau dokumentasi. File implementasi, demo, metadata paket, dan lisensi dipertahankan.
 
 ---
 
@@ -696,6 +807,6 @@ liquid-glass-kit/
 
 **Liquid Glass Kit · v1.0.0**
 
-Dokumentasi disusun berdasarkan API dan implementasi yang tersedia pada paket ini.
+Dokumentasi ini disusun berdasarkan API dan implementasi yang tersedia pada paket.
 
 </div>
