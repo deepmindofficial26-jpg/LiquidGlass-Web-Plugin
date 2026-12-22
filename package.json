@@ -1,5 +1,5 @@
 {
-  "name": "@iky2/liquid-glass-web",
+  "name": "@deepmindteam/liquid-glass-web",
   "version": "1.0.0",
   "description": "Realistic Liquid Glass visual effects for the web with refraction, dispersion, Fresnel lighting, movement, and morphing.",
   "license": "MIT",

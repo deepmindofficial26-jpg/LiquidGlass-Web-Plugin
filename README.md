@@ -69,6 +69,7 @@ Pustaka juga menyediakan interaksi pointer: cahaya dapat mengikuti pointer atau 
 | Kedalaman 3D | Bayangan luar bertingkat dan garis tepi yang dipengaruhi arah cahaya. |
 | Interaksi cahaya | Arah cahaya mengikuti pointer atau orientasi perangkat. |
 | Respons sentuh | Press spring, touch glow, dan elastic drag 2D dengan momentum saat dilepas. |
+| Morphing antar kaca | Beberapa kaca yang berdekatan dapat menyatu menjadi siluet cair; garis tepi pada sambungan disembunyikan ketika menyatu dan muncul kembali saat terpisah. Aktifkan `morphing` dan gunakan `morphGroup` serta `parent` yang sama. |
 | Preset | `variant: "regular"` / `"clear"` dan `appearance: "light"` / `"dark"` / `"auto"`. |
 | Resize otomatis | Ukuran dipantau menggunakan `ResizeObserver` jika tersedia. |
 | Fallback | Blur biasa pada browser yang tidak mendukung refraksi penuh. |
@@ -106,18 +107,18 @@ Salin `liquid-glass.js` ke proyek dan muat sebelum kode pemanggil:
 
 Script browser menyediakan global `LiquidGlass`.
 
-### 2. npm atau bundler
+### 2. Instal melalui npm (paket publik)
 
-Paket mendeklarasikan `liquid-glass.js` sebagai entry point:
+Untuk proyek aplikasi yang ingin menggunakan paket yang telah dipublikasikan:
 
 ```bash
-npm install ./liquid-glass-kit
+npm install @iky2/liquid-glass-web
 ```
 
-Contoh import:
+Contoh pemakaian ESM (misalnya di proyek yang memakai bundler seperti Vite):
 
 ```js
-import LiquidGlass from "liquid-glass-kit";
+import LiquidGlass from "@iky2/liquid-glass-web";
 
 const glass = LiquidGlass.createLiquidGlass("card", {
   parent: "#app",
@@ -125,12 +126,33 @@ const glass = LiquidGlass.createLiquidGlass("card", {
 });
 ```
 
-Jika konfigurasi bundler menggunakan interoperabilitas CommonJS/ESM yang berbeda, sesuaikan bentuk import dengan konfigurasi bundler tersebut.
+CommonJS:
 
-### 3. Menjalankan demo
+```js
+const LiquidGlass = require("@iky2/liquid-glass-web");
+
+const glass = LiquidGlass.createLiquidGlass("card", {
+  parent: "#app",
+  content: "Hello, Liquid Glass"
+});
+```
+
+### 3. Build dari source repository
+
+Di direktori proyek yang berisi `package.json` dan `rollup.config.mjs`, jalankan:
 
 ```bash
-cd liquid-glass-kit
+npm install
+npm run build
+```
+
+Rollup menghasilkan `dist/liquid-glass.esm.mjs`, `dist/liquid-glass.cjs`, dan `dist/liquid-glass.umd.js`. `npm pack` maupun `npm publish` menjalankan script `prepack` yang membangun `dist` terlebih dahulu.
+
+### 4. Menjalankan demo lokal
+
+Dari root proyek (folder yang berisi `demo.html`), jalankan:
+
+```bash
 python -m http.server 8000
 ```
 
@@ -165,6 +187,50 @@ Hapus instance saat tidak digunakan:
 ```js
 glass.destroy();
 ```
+
+## Efek morphing (penyatuan bentuk cair)
+
+Morphing memungkinkan dua atau lebih instance Liquid Glass yang berada di bawah **parent DOM yang sama** dan memiliki **nilai `morphGroup` yang sama** untuk bergabung ketika jarak antarpermukaannya cukup dekat. Area sambungan dibaurkan sehingga garis tepi di antara kaca yang menyatu tidak tampak sebagai batas terpisah. Ketika elemen dijauhkan, bentuk kembali terpisah dan garis tepinya muncul lagi. Saat terlepas, parameter `morphPull`, `morphRecoil`, `morphSettle`, dan `morphBounce` mengatur gerakan kecil pada proses pelepasan.
+
+Contoh dua kaca dalam satu container:
+
+```html
+<div id="app" style="display:flex; gap:12px; align-items:center;">
+  <!-- Instance dibuat oleh JavaScript di bawah -->
+</div>
+```
+
+```js
+const sharedMorph = {
+  parent: "#app",
+  morphing: true,
+  morphGroup: "toolbar-glass",
+  morphDistance: 28,
+  morphStrength: 1
+};
+
+const leftGlass = LiquidGlass.createLiquidGlass("capsule", {
+  ...sharedMorph,
+  width: 140,
+  height: 64,
+  content: "Kiri"
+});
+
+const rightGlass = LiquidGlass.createLiquidGlass("capsule", {
+  ...sharedMorph,
+  width: 140,
+  height: 64,
+  content: "Kanan"
+});
+```
+
+**Hal yang perlu diperhatikan:**
+- Morphing tidak aktif secara default; set `morphing: true` pada tiap instance yang ingin ikut bergabung.
+- `parent` harus sama dan `morphGroup` harus sama. Group berbeda tidak bergabung.
+- `morphDistance` menentukan jarak mulai menyatu; `morphStrength` mengatur pengali pengaruhnya.
+- Morphing adalah efek antar-instance; opsi `elastic` merupakan deformasi tarik pada satu elemen. `movement: true` adalah mode geser bebas dan menonaktifkan tarikan elastis biasa.
+
+---
 
 ## Cara membuat dan menempatkan kaca
 
@@ -797,7 +863,7 @@ Beberapa konstanta internal seperti resolusi tabel refraksi, batas resolusi peta
 - Mode tint/bayangan adaptif dan aberasi bergantung pada jalur filter yang mendukungnya; pada fallback, mode warna kembali ke manual.
 - `interactive: "tilt"` bergantung pada ketersediaan event orientasi perangkat dan izin/platform yang relevan.
 - Mode `elastic` mengambil alih pointer gesture pada elemen saat interaksi aktif melalui `touch-action: none`.
-- Penggabungan beberapa elemen kaca menjadi satu bentuk cair yang saling menyatu (*morphing*) belum tersedia.
+- Morphing antar-instance memerlukan elemen yang memiliki `parent` dan `morphGroup` sama; kaca di parent atau group berbeda tidak bergabung.
 
 ## Struktur paket
 
@@ -856,24 +922,24 @@ Script `prepack` otomatis menjalankan build ketika npm membuat paket tarball. Fo
 ### Pemakaian ESM
 
 ```js
-import LiquidGlass from "@deepmindteam/liquid-glass-web";
+import LiquidGlass from "@iky2/liquid-glass-web";
 LiquidGlass.createLiquidGlass("#card", { movement: true });
 ```
 
 ### Pemakaian CommonJS
 
 ```js
-const LiquidGlass = require("@deepmindteam/liquid-glass-web");
+const LiquidGlass = require("@iky2/liquid-glass-web");
 LiquidGlass.createLiquidGlass("#card", { movement: true });
 ```
 
 ### Pemakaian UMD via HTML
 
 ```html
-<script src="https://unpkg.com/@deepmindteam/liquid-glass-web"></script>
+<script src="https://unpkg.com/@iky2/liquid-glass-web"></script>
 <script>
   LiquidGlass.createLiquidGlass("#card", { movement: true });
 </script>
 ```
 
-> **Penting:** `@deepmindteam/liquid-glass-web` adalah nama paket contoh berbasis scope. Pastikan scope tersebut memang milik akun/organisasi npm kamu dan nama paket tersedia sebelum publish. Perbarui nama paket di `package.json` jika perlu.
+> **Penting:** Contoh import dan CDN di atas menggunakan nama paket publik `@iky2/liquid-glass-web`. Jika memakai fork atau nama paket lain, sesuaikan nama paket dan URL CDN dengan package yang benar.
