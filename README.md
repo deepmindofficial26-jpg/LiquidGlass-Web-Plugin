@@ -491,6 +491,18 @@ const glass = LiquidGlass.createLiquidGlass("card", {
 |---|---:|---|---|
 | `press` | `false` | `false`, `true`, angka | Mengaktifkan respons tekan dengan pegas. `true` menggunakan skala sekitar `6%`; angka seperti `0.04` menentukan tambahan skala secara langsung. |
 | `touchGlow` | `0.8` | `0–1` | Intensitas kilau putih radial pada titik pointer/touch. Kilau mengikuti posisi jari dengan sedikit keterlambatan dan memudar saat dilepas. `0` menonaktifkannya. |
+| `movement` | `false` | boolean | Kaca bisa digeser ke mana saja dengan mouse/jari (pegas + momentum). Saat aktif, efek tarikan dan pantulan elastis mati (kaca diam). |
+| `movementSpring` | `0.78` | `0.1–0.98` | Redaman pegas gerak: `0.1` sangat memantul, `0.98` tanpa pantulan. |
+| `movementMomentum` | `0.3` | `0–1` | Seberapa jauh kaca meluncur setelah dilepas. |
+| `movementBounds` | `"window"` | `"window"`, `false` | `"window"`: kaca tetap di dalam layar. |
+| `morphing` | `false` | boolean | Kaca yang berdekatan (satu `parent` + `morphGroup` sama) menyatu menjadi satu bentuk cair; bagian yang menyatu tidak punya garis tepi, tepi baru muncul lagi saat dipisah. |
+| `morphGroup` | `"default"` | string | Nama grup penyatuan. |
+| `morphStrength` | `1` | `0–2` | Pengali jarak penyatuan (`0` = tidak pernah menyatu). |
+| `morphDistance` | `28` | px | Celah maksimum antar kaca agar mulai menyatu. |
+| `morphPull` | `1` | `0–2` | Saat kaca terlepas dari kaca lain, ia meregang sedikit ke tepi yang tadi tersambung (±10 px pada `1`). `0` = mati. |
+| `morphRecoil` | `1` | `0–2` | Setelah tercabut, kaca terpental ke arah berlawanan dari kaca yang tadi menempel (lepas di kanan-bawah → pantul ke kiri-atas). `0` = mati. |
+| `morphSettle` | `0.7` | `0.2–2` | Detik sampai kaca diam setelah terlepas. |
+| `morphBounce` | `2.5` | `1–6` | Frekuensi pantulan setelah terlepas (Hz). |
 | `elastic` | `false` | Boolean | Mengaktifkan deformasi tarik 2D. Saat pointer ditahan dan digerakkan, elemen meregang mengikuti arah tarikan, sisi berlawanan menjadi titik tambat, lalu kembali dengan pegas saat dilepas. |
 | `elasticSquash` | `0.45` | `0–0.8` | Mengatur penyusutan pada sumbu tegak lurus arah tarikan. `0` menghasilkan peregangan tanpa squash; nilai lebih tinggi memperkuat kesan volume yang terjaga. |
 | `elasticSettle` | `0.9` | `0.2–6` detik | Parameter waktu redaman menuju diam. Nilai lebih besar membuat proses settle/pantulan berlangsung lebih lama. |
@@ -785,7 +797,7 @@ Beberapa konstanta internal seperti resolusi tabel refraksi, batas resolusi peta
 - Mode tint/bayangan adaptif dan aberasi bergantung pada jalur filter yang mendukungnya; pada fallback, mode warna kembali ke manual.
 - `interactive: "tilt"` bergantung pada ketersediaan event orientasi perangkat dan izin/platform yang relevan.
 - Mode `elastic` mengambil alih pointer gesture pada elemen saat interaksi aktif melalui `touch-action: none`.
-- Penggabungan beberapa elemen kaca menjadi satu bentuk cair yang saling menyatu (*morphing*) belum tersedia.
+- Morphing tersedia, tetapi hanya menggabungkan elemen yang berada pada `parent` DOM dan `morphGroup` yang sama; bukan lintas parent atau lintas grup.
 
 ## Struktur paket
 
@@ -810,3 +822,121 @@ liquid-glass-kit/
 Dokumentasi ini disusun berdasarkan API dan implementasi yang tersedia pada paket.
 
 </div>
+
+
+## Dokumentasi tambahan: gerak bebas dan morphing
+
+Bagian ini melengkapi penjelasan opsi yang implementasinya tersedia di `liquid-glass.js`, terutama perilaku batas gerak, mekanisme penggabungan, serta API kontrol posisi instance.
+
+### Gerak bebas (`movement`)
+
+`movement: true` mengaktifkan drag posisi: kaca berpindah sebagai elemen UI, bukan berubah bentuk seperti `elastic`. Pada mode ini deformasi elastic dinonaktifkan. `movement` dan `elastic` sebaiknya diperlakukan sebagai mode interaksi alternatif.
+
+```js
+const glass = LiquidGlass.createLiquidGlass("card", {
+  parent: "#stage",
+  width: 240,
+  height: 140,
+  movement: true,
+  movementSpring: 0.78,
+  movementMomentum: 0.3,
+  movementBounds: "window"
+});
+```
+
+- `movementSpring` mengatur redaman animasi menuju posisi target. Implementasi mengubahnya menjadi koefisien redaman (`zeta = 0.22 + 0.78 × clamp(value, 0.05, 1)`). Nilai lebih rendah menghasilkan gerak lebih memantul; mendekati `1` lebih teredam.
+- `movementMomentum` mengatur tambahan jarak luncur dari estimasi kecepatan pointer terakhir. `0` meniadakan luncuran, nilai lebih tinggi meningkatkan luncuran (dibatasi internal).
+- `movementBounds: "window"` membatasi posisi agar elemen tetap dalam area viewport, memakai ukuran elemen dan posisi awalnya. `false` melepas pembatas tersebut. Pembatas ini bukan batas parent/container.
+- Pointer capture dipakai selama drag bila browser mendukungnya; histori pointer singkat digunakan untuk estimasi momentum.
+- Drag yang benar-benar menggerakkan elemen mencegah click berikutnya agar tidak keliru memicu aksi anak.
+- Mode movement menetapkan `touch-action: none` dan cursor `grab`; pada perangkat sentuh ini mengambil alih gesture ketika interaksi berlangsung.
+
+### Morphing (penyatuan beberapa kaca)
+
+Morphing membangun lapisan kaca gabungan yang menggambar silhouette dan efek optik dari beberapa anggota. Anggota asli disembunyikan efek kaca individualnya saat bergabung; konten DOM-nya tetap ada. Ketika jarak anggota cukup jauh, mereka dipisah kembali dan efek individual dipulihkan.
+
+**Syarat penggabungan:**
+1. Masing-masing kaca harus memakai `morphing: true`.
+2. Mereka harus berada di elemen `parent` DOM yang sama.
+3. Nilai `morphGroup` harus sama.
+4. Jarak geometris antar-batas elemen harus berada dalam jangkauan yang ditentukan oleh `morphDistance` dan `morphStrength`.
+5. Elemen harus tersambung di DOM, dan ukuran aktualnya lebih besar dari ambang internal 2 px.
+
+```html
+<div id="stage" style="position:relative;display:flex;gap:12px">
+  <div id="one"></div>
+  <div id="two"></div>
+</div>
+<script>
+const shared = {
+  parent: "#stage",
+  morphing: true,
+  morphGroup: "toolbar",
+  morphDistance: 28,
+  morphStrength: 1,
+  morphPull: 1,
+  morphRecoil: 1
+};
+const a = LiquidGlass.createLiquidGlass("capsule", {
+  ...shared, element: document.querySelector("#one"), width: 100, height: 60
+});
+const b = LiquidGlass.createLiquidGlass("capsule", {
+  ...shared, element: document.querySelector("#two"), width: 100, height: 60
+});
+</script>
+```
+
+- `morphGroup` adalah identitas grup logis. Gunakan string berbeda untuk mencegah kaca dari grup yang berbeda menyatu.
+- `morphDistance` adalah jarak dasar antar elemen dalam piksel.
+- `morphStrength` mengalikan jangkauan: `0` mematikan penggabungan; nilai di atas `1` memperluas jangkauan sampai batas nilai konfigurasi.
+- `morphPull` mengatur tarikan deformasi kecil ke arah tetangga yang baru terlepas. `0` mematikan tarikan tersebut.
+- `morphRecoil` mengatur pantulan berlawanan arah setelah koneksi terputus. `0` mematikan recoil.
+- `morphSettle` dan `morphBounce` mengatur durasi redaman dan frekuensi pegas pada pelepasan.
+- Pengelompokan kedekatan dilakukan per pasangan anggota, lalu komponen yang terhubung diproses sebagai satu gabungan. Karena itu, rangkaian beberapa kaca dapat menyatu walau tidak semua pasangan saling berdekatan langsung.
+- Lapisan gabungan dibuat sebagai overlay dekoratif dengan `pointer-events: none`; interaksi pointer tetap ditangani elemen anggota.
+
+**Penting:** implementasi morphing menggabungkan tampilan kaca, bukan konten HTML menjadi satu node. Susun tata letak dan urutan konten di dalam `parent` seperti biasa.
+
+### API kontrol posisi instance
+
+Instance yang dikembalikan `createLiquidGlass()` menyediakan metode berikut:
+
+| API | Mekanisme / penggunaan |
+|---|---|
+| `glass.position` | Getter mengembalikan `{ x, y }`, offset posisi saat ini dalam piksel dari posisi layout. |
+| `glass.moveTo(x, y, animate)` | Menetapkan target offset. `animate: false` memindahkan langsung dan menghapus kecepatan; jika tidak, gerak mengikuti animasi mode movement. Mengembalikan instance untuk chaining. |
+| `glass.resetPosition(animate)` | Mengembalikan offset ke `(0, 0)` melalui mekanisme `moveTo`. |
+| `glass.resize(width, height)` | Shortcut `glass.set({ width, height })`. |
+| `glass.refresh()` | Mengosongkan cache perhitungan tampilan dan menjadwalkan render ulang; berguna setelah perubahan eksternal yang tidak tertangkap observer. |
+| `glass.destroy()` | Menghentikan observer/event/animasi, menghapus filter dan lapisan, serta menghapus elemen yang dibuat pustaka. Untuk elemen yang diberikan lewat `element`, elemen DOM pengguna tidak dihapus. |
+
+Contoh pemindahan programatis:
+
+```js
+glass.moveTo(40, 20);          // animasi menuju offset
+glass.moveTo(0, 0, false);     // langsung kembali ke posisi layout
+console.log(glass.position);   // { x, y }
+```
+
+### `setDefaults()` dan urutan prioritas konfigurasi
+
+`LiquidGlass.setDefaults(patch)` mengubah objek default pustaka untuk instance yang dibuat setelah perubahan. Contoh:
+
+```js
+LiquidGlass.setDefaults({
+  blur: 2,
+  tintOpacity: 0.07,
+  movement: false
+});
+```
+
+Resolusi konfigurasi mengikuti urutan prioritas: **defaults → preset `variant` → preset `appearance` → opsi pengguna**. Dengan demikian, opsi yang eksplisit dikirim saat pembuatan atau melalui `glass.set()` mengalahkan nilai preset. `setDefaults()` memutasi defaults yang digunakan bersama; hindari mengubahnya berulang kali jika aplikasi mengandalkan nilai default yang konsisten.
+
+### Catatan konfigurasi dan batas praktis
+
+- `radius: "auto"` mengambil radius berdasarkan template; radius numerik menetapkan radius sudut untuk bentuk rounded-rectangle. Template `ellipse` memakai geometri elips.
+- `clip: true` memotong konten mengikuti bentuk/radius elemen. Matikan bila konten memang perlu keluar dari batas kaca.
+- `interactive: true` dan `"pointer"` mengaktifkan cahaya dinamis dari pointer; `"tilt"` mengambil orientasi perangkat. Dukungan tilt bergantung pada browser/perangkat dan izin yang berlaku.
+- `tintMode` dan `shadowColorMode` menerima `"auto"` atau `"manual"`. Mode auto menyesuaikan tint/bayangan terhadap latar yang dianalisis; `adaptRadius` menentukan radius area sampling.
+- Parameter optik seperti `bezel`, `slope`, `ior`, `refraction`, `dispersion`, `magnify`, `thickness`, `absorb`, `chrome`, `specular`, `rim`, dan `glow` saling memengaruhi hasil visual. Rentang slider di demo merupakan rentang UI demo, bukan validasi keras bagi seluruh API.
+- Morphing dan efek refraksi berbasis SVG cukup intensif secara komputasi, khususnya pada grup besar atau elemen berukuran besar. Batasi anggota grup dan gunakan ukuran yang sesuai.
