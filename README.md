@@ -797,7 +797,7 @@ Beberapa konstanta internal seperti resolusi tabel refraksi, batas resolusi peta
 - Mode tint/bayangan adaptif dan aberasi bergantung pada jalur filter yang mendukungnya; pada fallback, mode warna kembali ke manual.
 - `interactive: "tilt"` bergantung pada ketersediaan event orientasi perangkat dan izin/platform yang relevan.
 - Mode `elastic` mengambil alih pointer gesture pada elemen saat interaksi aktif melalui `touch-action: none`.
-- Morphing tersedia, tetapi hanya menggabungkan elemen yang berada pada `parent` DOM dan `morphGroup` yang sama; bukan lintas parent atau lintas grup.
+- Penggabungan beberapa elemen kaca menjadi satu bentuk cair yang saling menyatu (*morphing*) belum tersedia.
 
 ## Struktur paket
 
@@ -824,119 +824,56 @@ Dokumentasi ini disusun berdasarkan API dan implementasi yang tersedia pada pake
 </div>
 
 
-## Dokumentasi tambahan: gerak bebas dan morphing
+## Build distribusi npm (ESM, CommonJS, UMD)
 
-Bagian ini melengkapi penjelasan opsi yang implementasinya tersedia di `liquid-glass.js`, terutama perilaku batas gerak, mekanisme penggabungan, serta API kontrol posisi instance.
+Repository ini menyertakan konfigurasi Rollup. Source engine utama `liquid-glass.js` tetap menjadi sumber implementasi; Rollup menghasilkan file distribusi ke folder `dist/`.
 
-### Gerak bebas (`movement`)
+### Build lokal
 
-`movement: true` mengaktifkan drag posisi: kaca berpindah sebagai elemen UI, bukan berubah bentuk seperti `elastic`. Pada mode ini deformasi elastic dinonaktifkan. `movement` dan `elastic` sebaiknya diperlakukan sebagai mode interaksi alternatif.
+Pastikan Node.js 18+ dan npm tersedia, kemudian dari direktori proyek jalankan:
 
-```js
-const glass = LiquidGlass.createLiquidGlass("card", {
-  parent: "#stage",
-  width: 240,
-  height: 140,
-  movement: true,
-  movementSpring: 0.78,
-  movementMomentum: 0.3,
-  movementBounds: "window"
-});
+```bash
+npm install
+npm run build
 ```
 
-- `movementSpring` mengatur redaman animasi menuju posisi target. Implementasi mengubahnya menjadi koefisien redaman (`zeta = 0.22 + 0.78 × clamp(value, 0.05, 1)`). Nilai lebih rendah menghasilkan gerak lebih memantul; mendekati `1` lebih teredam.
-- `movementMomentum` mengatur tambahan jarak luncur dari estimasi kecepatan pointer terakhir. `0` meniadakan luncuran, nilai lebih tinggi meningkatkan luncuran (dibatasi internal).
-- `movementBounds: "window"` membatasi posisi agar elemen tetap dalam area viewport, memakai ukuran elemen dan posisi awalnya. `false` melepas pembatas tersebut. Pembatas ini bukan batas parent/container.
-- Pointer capture dipakai selama drag bila browser mendukungnya; histori pointer singkat digunakan untuk estimasi momentum.
-- Drag yang benar-benar menggerakkan elemen mencegah click berikutnya agar tidak keliru memicu aksi anak.
-- Mode movement menetapkan `touch-action: none` dan cursor `grab`; pada perangkat sentuh ini mengambil alih gesture ketika interaksi berlangsung.
+Output build:
 
-### Morphing (penyatuan beberapa kaca)
+- `dist/liquid-glass.esm.mjs` — ESM untuk bundler dan aplikasi JavaScript modern.
+- `dist/liquid-glass.cjs` — CommonJS untuk `require()`.
+- `dist/liquid-glass.umd.js` — UMD untuk pemakaian melalui `<script>` browser/CDN.
+- File `.map` — source maps untuk debugging.
 
-Morphing membangun lapisan kaca gabungan yang menggambar silhouette dan efek optik dari beberapa anggota. Anggota asli disembunyikan efek kaca individualnya saat bergabung; konten DOM-nya tetap ada. Ketika jarak anggota cukup jauh, mereka dipisah kembali dan efek individual dipulihkan.
+### Pengujian paket sebelum publish
 
-**Syarat penggabungan:**
-1. Masing-masing kaca harus memakai `morphing: true`.
-2. Mereka harus berada di elemen `parent` DOM yang sama.
-3. Nilai `morphGroup` harus sama.
-4. Jarak geometris antar-batas elemen harus berada dalam jangkauan yang ditentukan oleh `morphDistance` dan `morphStrength`.
-5. Elemen harus tersambung di DOM, dan ukuran aktualnya lebih besar dari ambang internal 2 px.
+```bash
+npm pack --dry-run
+npm pack
+```
+
+Script `prepack` otomatis menjalankan build ketika npm membuat paket tarball. Folder `dist/` tidak perlu di-commit jika workflow rilis menjalankan build sebelum pack/publish, tetapi file hasil build harus masuk ke tarball.
+
+### Pemakaian ESM
+
+```js
+import LiquidGlass from "@deepmindteam/liquid-glass-web";
+LiquidGlass.createLiquidGlass("#card", { movement: true });
+```
+
+### Pemakaian CommonJS
+
+```js
+const LiquidGlass = require("@deepmindteam/liquid-glass-web");
+LiquidGlass.createLiquidGlass("#card", { movement: true });
+```
+
+### Pemakaian UMD via HTML
 
 ```html
-<div id="stage" style="position:relative;display:flex;gap:12px">
-  <div id="one"></div>
-  <div id="two"></div>
-</div>
+<script src="https://unpkg.com/@deepmindteam/liquid-glass-web"></script>
 <script>
-const shared = {
-  parent: "#stage",
-  morphing: true,
-  morphGroup: "toolbar",
-  morphDistance: 28,
-  morphStrength: 1,
-  morphPull: 1,
-  morphRecoil: 1
-};
-const a = LiquidGlass.createLiquidGlass("capsule", {
-  ...shared, element: document.querySelector("#one"), width: 100, height: 60
-});
-const b = LiquidGlass.createLiquidGlass("capsule", {
-  ...shared, element: document.querySelector("#two"), width: 100, height: 60
-});
+  LiquidGlass.createLiquidGlass("#card", { movement: true });
 </script>
 ```
 
-- `morphGroup` adalah identitas grup logis. Gunakan string berbeda untuk mencegah kaca dari grup yang berbeda menyatu.
-- `morphDistance` adalah jarak dasar antar elemen dalam piksel.
-- `morphStrength` mengalikan jangkauan: `0` mematikan penggabungan; nilai di atas `1` memperluas jangkauan sampai batas nilai konfigurasi.
-- `morphPull` mengatur tarikan deformasi kecil ke arah tetangga yang baru terlepas. `0` mematikan tarikan tersebut.
-- `morphRecoil` mengatur pantulan berlawanan arah setelah koneksi terputus. `0` mematikan recoil.
-- `morphSettle` dan `morphBounce` mengatur durasi redaman dan frekuensi pegas pada pelepasan.
-- Pengelompokan kedekatan dilakukan per pasangan anggota, lalu komponen yang terhubung diproses sebagai satu gabungan. Karena itu, rangkaian beberapa kaca dapat menyatu walau tidak semua pasangan saling berdekatan langsung.
-- Lapisan gabungan dibuat sebagai overlay dekoratif dengan `pointer-events: none`; interaksi pointer tetap ditangani elemen anggota.
-
-**Penting:** implementasi morphing menggabungkan tampilan kaca, bukan konten HTML menjadi satu node. Susun tata letak dan urutan konten di dalam `parent` seperti biasa.
-
-### API kontrol posisi instance
-
-Instance yang dikembalikan `createLiquidGlass()` menyediakan metode berikut:
-
-| API | Mekanisme / penggunaan |
-|---|---|
-| `glass.position` | Getter mengembalikan `{ x, y }`, offset posisi saat ini dalam piksel dari posisi layout. |
-| `glass.moveTo(x, y, animate)` | Menetapkan target offset. `animate: false` memindahkan langsung dan menghapus kecepatan; jika tidak, gerak mengikuti animasi mode movement. Mengembalikan instance untuk chaining. |
-| `glass.resetPosition(animate)` | Mengembalikan offset ke `(0, 0)` melalui mekanisme `moveTo`. |
-| `glass.resize(width, height)` | Shortcut `glass.set({ width, height })`. |
-| `glass.refresh()` | Mengosongkan cache perhitungan tampilan dan menjadwalkan render ulang; berguna setelah perubahan eksternal yang tidak tertangkap observer. |
-| `glass.destroy()` | Menghentikan observer/event/animasi, menghapus filter dan lapisan, serta menghapus elemen yang dibuat pustaka. Untuk elemen yang diberikan lewat `element`, elemen DOM pengguna tidak dihapus. |
-
-Contoh pemindahan programatis:
-
-```js
-glass.moveTo(40, 20);          // animasi menuju offset
-glass.moveTo(0, 0, false);     // langsung kembali ke posisi layout
-console.log(glass.position);   // { x, y }
-```
-
-### `setDefaults()` dan urutan prioritas konfigurasi
-
-`LiquidGlass.setDefaults(patch)` mengubah objek default pustaka untuk instance yang dibuat setelah perubahan. Contoh:
-
-```js
-LiquidGlass.setDefaults({
-  blur: 2,
-  tintOpacity: 0.07,
-  movement: false
-});
-```
-
-Resolusi konfigurasi mengikuti urutan prioritas: **defaults → preset `variant` → preset `appearance` → opsi pengguna**. Dengan demikian, opsi yang eksplisit dikirim saat pembuatan atau melalui `glass.set()` mengalahkan nilai preset. `setDefaults()` memutasi defaults yang digunakan bersama; hindari mengubahnya berulang kali jika aplikasi mengandalkan nilai default yang konsisten.
-
-### Catatan konfigurasi dan batas praktis
-
-- `radius: "auto"` mengambil radius berdasarkan template; radius numerik menetapkan radius sudut untuk bentuk rounded-rectangle. Template `ellipse` memakai geometri elips.
-- `clip: true` memotong konten mengikuti bentuk/radius elemen. Matikan bila konten memang perlu keluar dari batas kaca.
-- `interactive: true` dan `"pointer"` mengaktifkan cahaya dinamis dari pointer; `"tilt"` mengambil orientasi perangkat. Dukungan tilt bergantung pada browser/perangkat dan izin yang berlaku.
-- `tintMode` dan `shadowColorMode` menerima `"auto"` atau `"manual"`. Mode auto menyesuaikan tint/bayangan terhadap latar yang dianalisis; `adaptRadius` menentukan radius area sampling.
-- Parameter optik seperti `bezel`, `slope`, `ior`, `refraction`, `dispersion`, `magnify`, `thickness`, `absorb`, `chrome`, `specular`, `rim`, dan `glow` saling memengaruhi hasil visual. Rentang slider di demo merupakan rentang UI demo, bukan validasi keras bagi seluruh API.
-- Morphing dan efek refraksi berbasis SVG cukup intensif secara komputasi, khususnya pada grup besar atau elemen berukuran besar. Batasi anggota grup dan gunakan ukuran yang sesuai.
+> **Penting:** `@deepmindteam/liquid-glass-web` adalah nama paket contoh berbasis scope. Pastikan scope tersebut memang milik akun/organisasi npm kamu dan nama paket tersedia sebelum publish. Perbarui nama paket di `package.json` jika perlu.

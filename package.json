@@ -1,11 +1,51 @@
 {
-  "name": "liquid-glass-kit",
+  "name": "@iky2/liquid-glass-web",
   "version": "1.0.0",
-  "description": "Kaca cair (liquid glass) realistis: refraksi Snell, dispersi, Fresnel, chrome, kedalaman 3D. Tanpa dependensi.",
-  "main": "liquid-glass.js",
-  "browser": "liquid-glass.js",
-  "files": ["liquid-glass.js", "README.md", "demo.html"],
+  "description": "Realistic Liquid Glass visual effects for the web with refraction, dispersion, Fresnel lighting, movement, and morphing.",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "./dist/liquid-glass.cjs",
+  "module": "./dist/liquid-glass.esm.mjs",
+  "browser": "./dist/liquid-glass.umd.js",
+  "exports": {
+    ".": {
+      "import": "./dist/liquid-glass.esm.mjs",
+      "require": "./dist/liquid-glass.cjs",
+      "default": "./dist/liquid-glass.umd.js"
+    }
+  },
+  "unpkg": "./dist/liquid-glass.umd.js",
+  "jsdelivr": "./dist/liquid-glass.umd.js",
+  "files": [
+    "dist/",
+    "liquid-glass.js",
+    "README.md",
+    "demo.html",
+    "LICENSE",
+    "assets/"
+  ],
+  "scripts": {
+    "build": "rollup -c rollup.config.mjs",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "liquid-glass",
+    "glassmorphism",
+    "refraction",
+    "svg",
+    "ui",
+    "web",
+    "javascript",
+    "vanilla-js",
+    "morphing",
+    "movement"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "sideEffects": false,
-  "keywords": ["liquid-glass", "glassmorphism", "refraction", "backdrop-filter", "ui"],
-  "license": "MIT"
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "^28.0.0",
+    "rollup": "^4.0.0"
+  }
 }
