@@ -237,11 +237,13 @@ function requireLiquidGlass () {
 		    return { data, mask, cw, ch };
 		  }
 		  /* aberasi lateral: medan radial yang tumbuh kuadratis dari pusat (lensa nyata) */
-		  function computeCA(w, h, scale) {
+		  function computeCA(w, h, scale, ab) {
 		    const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale)), data = new Uint8ClampedArray(cw * ch * 4);
 		    for (let py = 0; py < ch; py++) for (let px = 0; px < cw; px++) {
 		      const x = (px + 0.5) / cw * 2 - 1, y = (py + 0.5) / ch * 2 - 1, q = Math.min(1, x * x + y * y), k = (py * cw + px) * 4;
-		      data[k] = 127.5 + 127.5 * x * q; data[k + 1] = 127.5 + 127.5 * y * q; data[k + 2] = 128; data[k + 3] = 255;
+		      // geseran dibatasi jarak ke tepi kotak: sampel tidak boleh keluar (di luar = kosong -> garis kuning)
+		      const mx = clamp((Math.min(px, cw - 1 - px) / scale - 1) / ab, 0, 1), my = clamp((Math.min(py, ch - 1 - py) / scale - 1) / ab, 0, 1);
+		      data[k] = 127.5 + 127.5 * clamp(x * q, -mx, mx); data[k + 1] = 127.5 + 127.5 * clamp(y * q, -my, my); data[k + 2] = 128; data[k + 3] = 255;
 		    }
 		    return { data, cw, ch };
 		  }
@@ -538,7 +540,7 @@ function requireLiquidGlass () {
 		    GS.backgroundImage = `url("${toURL(lightM)}")`;
 		    const maskURL = `url("${toURL(maskM)}")`; GS.webkitMaskImage = GS.maskImage = maskURL;
 		    if (supported) {
-		      const id = "lgm-" + (++fseq), nf = buildFilter(id, W, H, toURL(dispM), dispM.S, c, c.aberration > 0 ? toURL(computeCA(W, H, sc)) : null, null); defsRoot().appendChild(nf);
+		      const id = "lgm-" + (++fseq), nf = buildFilter(id, W, H, toURL(dispM), dispM.S, c, c.aberration > 0 ? toURL(computeCA(W, H, sc, c.aberration)) : null, null); defsRoot().appendChild(nf);
 		      GS.webkitBackdropFilter = GS.backdropFilter = `url(#${id})`; if (l.filterEl) l.filterEl.remove(); l.filterEl = nf; l.fid = id;
 		    } else GS.webkitBackdropFilter = GS.backdropFilter = `blur(${Math.max(c.blur, c.fallbackBlur)}px) saturate(${c.saturate}) brightness(${c.brightness})`;
 		    /* bayangan gabungan: silhouette -> 3 lapis blur (canvas shadowBlur) -> lubangi bagian dalam seperti box-shadow CSS */
@@ -645,7 +647,7 @@ function requireLiquidGlass () {
 		        const key = [dk, c.blur, c.dispersion, c.saturate, c.brightness, c.aberration, c.adaptRadius, maskURL ? lk : ""].join("|");
 		        if (!filter || filter._key !== key) {
 		          if (filter) filter.remove();
-		          filter = buildFilter(id, w, h, mapURL, S, c, c.aberration > 0 ? toURL(computeCA(w, h, sc)) : null, maskURL); filter._map = mapURL; filter._S = S; filter._key = key; defsRoot().appendChild(filter);
+		          filter = buildFilter(id, w, h, mapURL, S, c, c.aberration > 0 ? toURL(computeCA(w, h, sc, c.aberration)) : null, maskURL); filter._map = mapURL; filter._S = S; filter._key = key; defsRoot().appendChild(filter);
 		        }
 		        el.style.webkitBackdropFilter = el.style.backdropFilter = `url(#${id})`;
 		        if (c.materialize > 0 && !ramped) materialize();
