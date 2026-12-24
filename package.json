@@ -1,6 +1,6 @@
 {
   "name": "@iky2/liquid-glass-web",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Realistic Liquid Glass visual effects for the web with refraction, dispersion, Fresnel lighting, movement, and morphing.",
   "license": "MIT",
   "type": "commonjs",
